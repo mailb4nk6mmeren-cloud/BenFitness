@@ -1,13 +1,13 @@
 
 /* BenFitness 8.0 — presentation and local training tools. No database or paid API writes. */
 const p8Art={
- 'barbell bench press':'bench-press','bench press':'bench-press','chest supported row':'chest-supported-row','incline dumbbell press':'incline-dumbbell-press','lat pulldown':'lat-pulldown','cable lateral raise':'cable-lateral-raise','dumbbell biceps curl':'bicep-curl','dumbbell bicep curl':'bicep-curl','triceps pushdown':'tricep-pushdown','tricep pushdown':'tricep-pushdown','hack squat':'hack-squat','romanian deadlift':'romanian-deadlift','bulgarian split squat':'bulgarian-split-squat','seated leg curl':'seated-leg-curl','hip abduction machine':'hip-abduction-machine','standing calf raise':'standing-calf-raise','cable crunch':'cable-crunch','machine chest press':'machine-chest-press','seated cable row':'seated-row','reverse pec deck':'reverse-pec-deck','incline dumbbell curl':'incline-dumbbell-curl','hammer curl':'hammer-curl','dumbbell bench press':'dumbbell-bench-press'
+ 'barbell bench press':'bench-press','bench press':'bench-press','chest supported row':'chest-supported-row','incline dumbbell press':'incline-dumbbell-press','lat pulldown':'lat-pulldown','cable lateral raise':'cable-lateral-raise','dumbbell biceps curl':'bicep-curl','dumbbell bicep curl':'bicep-curl','triceps pushdown':'tricep-pushdown','tricep pushdown':'tricep-pushdown','hack squat':'hack-squat','romanian deadlift':'romanian-deadlift','bulgarian split squat':'bulgarian-split-squat','seated leg curl':'seated-leg-curl','hip abduction machine':'hip-abduction-machine','standing calf raise':'standing-calf-raise','cable crunch':'cable-crunch','machine chest press':'machine-chest-press','seated cable row':'seated-row','reverse pec deck':'reverse-pec-deck','incline dumbbell curl':'incline-dumbbell-curl','hammer curl':'hammer-curl','dumbbell bench press':'dumbbell-bench-press','cable external rotation':'cable-external-rotation','single arm cable triceps extension':'single-arm-cable-triceps-extension'
 };
 const p8ArtCache=new Map();
 function p8ArtSlug(e){return p8Art[String(e.name||'').trim().toLowerCase().replace(/[-–—]+/g,' ').replace(/\s+/g,' ')]||null}
 fxThumb=function(e){
- let slug=p8ArtSlug(e),svg=slug&&window.BF_EXERCISE_ART?.[slug],d=el('span',undefined,'fx-thumb');
- if(svg){let img=el('img');img.alt='';img.loading='lazy';img.decoding='async';if(!p8ArtCache.has(slug))p8ArtCache.set(slug,'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg));img.src=p8ArtCache.get(slug);d.append(img);d.title='Oefenillustratie: '+e.name;d.setAttribute('aria-hidden','true')}
+ let slug=p8ArtSlug(e),svg=slug&&window.BF_EXERCISE_ART?.[slug],photo=slug&&window.BF_EXERCISE_PHOTOS?.[slug],d=el('span',undefined,'fx-thumb');
+ if(svg||photo){let img=el('img');img.alt='';img.loading='lazy';img.decoding='async';if(!p8ArtCache.has(slug))p8ArtCache.set(slug,photo||'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg));img.src=p8ArtCache.get(slug);d.append(img);d.title=(photo?'Oefenfoto: ':'Oefenillustratie: ')+e.name;d.setAttribute('aria-hidden','true')}
  else{d.classList.add('fx-thumb-missing');d.append(el('span','–'));d.title='Nog geen passende oefenafbeelding';d.setAttribute('aria-label','Afbeelding niet beschikbaar')}
  return d
 };
