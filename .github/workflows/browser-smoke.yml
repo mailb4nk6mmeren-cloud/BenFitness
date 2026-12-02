@@ -19,4 +19,4 @@ jobs:
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
       - name: Test mobile desktop and offline
-        run: node tests/browser-smoke.cjs
+        run: node tests/browser-smoke.cjs && node tests/browser-smoke.mjs
