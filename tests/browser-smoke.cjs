@@ -57,6 +57,17 @@ const server=http.createServer(async(req,res)=>{try{let p=new URL(req.url,'http:
   assert.ok(await page.getByText('8 u',{exact:true}).isVisible());
   assert.ok(await page.getByText('Rusthartslag en dagelijkse stress ontbreken momenteel in de Garmin-import.',{exact:true}).isVisible());
   const over=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2);assert.equal(over,false,'Horizontal overflow');
+  const sync=await page.evaluate(async()=>{
+    let oldRead=bcReadCloud,oldOwner=bcOwner,oldToken=bfToken,oldLogs=state.logs;
+    let k='2026-11-25|2',hash='fixture-a',remote={workout_key:k,record_date:'2026-11-25',content_hash:hash,payload:{key:k,date:'2026-11-25',day:2,name:'Fixture',type:'strength',finished:true,finishedAt:null,note:'',pain:'',nextPain:'',activity:'Fixture',duration:'',distance:'',rpe:'',ex:[{id:'bench',name:'Barbell bench press',primaryMuscle:'Borst',mode:'load',rows:[{set:1,kg:'60',reps:'8',rir:'2',done:true}]}]}};
+    bcOwner='fixture-only';bcReadCloud=async()=>[remote];
+    try{state.logs={...oldLogs};delete state.logs[k];let hashes={},bases={},gen=bfGeneration;let first=await bcPull(gen,bcOwner,hashes,bases);
+      if(first.downloaded!==1||state.logs[k].ex[0].rows[0].kg!=='60')throw Error('Cloud workout missing');
+      state.logs[k].ex[0].rows[0].kg='70';remote={...remote,content_hash:'fixture-b',payload:{...remote.payload,ex:[{...remote.payload.ex[0],rows:[{...remote.payload.ex[0].rows[0],kg:'75'}]}]}};
+      let next=await bcPull(gen,bcOwner,hashes,bases);if(next.conflicts.length!==1||state.logs[k].ex[0].rows[0].kg!=='70')throw Error('Cloud conflict overwritten');
+      return true;
+    }finally{bcReadCloud=oldRead;bcOwner=oldOwner;bfToken=oldToken;state.logs=oldLogs;localStorage.setItem(key,JSON.stringify(state))}
+  });assert.equal(sync,true);
   await page.evaluate(()=>{bfToken=null;tab='today';render()});
   await page.evaluate(async()=>{await navigator.serviceWorker.ready});
   await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
@@ -68,6 +79,7 @@ const server=http.createServer(async(req,res)=>{try{let p=new URL(req.url,'http:
   assert.ok(await page.locator('.fx-ex-card img').count()>=8);
   await page.locator('.fx-ex-card img').first().scrollIntoViewIfNeeded();
   await page.waitForFunction(()=>{let i=document.querySelector('.fx-ex-card img');return i&&i.complete&&i.naturalWidth>0});
+  await page.evaluate(async()=>{for(let svg of Object.values(window.BF_EXERCISE_ART||{})){let i=new Image();i.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);await i.decode()}for(let data of Object.values(window.BF_EXERCISE_PHOTOS||{})){let i=new Image();i.src=data;await i.decode()}});
   assert.deepEqual(errors,[],'Runtime exceptions');
   console.log('PASS '+viewport.width+'×'+viewport.height+': navigation, art, timer, stored data, missing data, offline');
   await ctx.close();
