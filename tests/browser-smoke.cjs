@@ -84,5 +84,51 @@ const server=http.createServer(async(req,res)=>{try{let p=new URL(req.url,'http:
   console.log('PASS '+viewport.width+'×'+viewport.height+': navigation, art, timer, stored data, missing data, offline');
   await ctx.close();
  }
+
+ // Trusted-device login and repeated analysis requests use entirely synthetic tokens/data.
+ {
+ const ctx=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'}),page=await ctx.newPage(),errors=[];
+ page.on('pageerror',e=>errors.push(String(e)));
+ let refreshCount=0,logoutCount=0,requests=[];
+ let owner='fixture-owner',token=()=> 'fixture.'+Buffer.from(JSON.stringify({exp:Math.floor(Date.now()/1000)+3600})).toString('base64url')+'.fixture';
+ let session=()=>({access_token:token(),refresh_token:'fixture-refresh-'+refreshCount,user:{id:owner,email_confirmed_at:'2026-01-01T00:00:00Z'}});
+ await ctx.route('https://**/*',async route=>{
+  let u=new URL(route.request().url()),p=u.pathname;
+  let json=body=>route.fulfill({status:200,contentType:'application/json',headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'GET,POST,OPTIONS'},body:JSON.stringify(body)});
+  if(route.request().method()==='OPTIONS')return json({});
+  if(p.endsWith('/auth/v1/token')){if(u.searchParams.get('grant_type')==='refresh_token'){let body=route.request().postDataJSON();assert.equal(body.refresh_token,'fixture-refresh-'+refreshCount);refreshCount++}return json(session())}
+  if(p.endsWith('/auth/v1/logout')){logoutCount++;return json({})}
+  if(p.includes('/functions/v1/benfitness-ai-coach')){let b=route.request().postDataJSON();requests.push(b);return json({ok:true,status:'completed'})}
+  if(p.includes('/rest/v1/benfitness_garmin_records'))return json([{record_type:'weight',record_date:'2026-12-02',payload:{measured_at:'2026-12-02T07:00:00Z',weight_kg:78.2,body_fat_pct:18.2,muscle_mass_kg:33.1}}]);
+  if(p.includes('/rest/v1/'))return json([]);
+  return route.abort()
+ });
+ await page.goto(url);
+ await page.getByRole('button',{name:'Profiel',exact:true}).click();
+ await page.locator('input[type=email]').fill('fixture@example.invalid');await page.locator('input[type=password]').fill('synthetic-password');
+ await page.getByLabel('Blijf 30 dagen ingelogd op dit vertrouwde apparaat').check();
+ await page.getByRole('button',{name:'Inloggen',exact:true}).click();
+ await page.waitForFunction(()=>!!bfToken&&!bfBusy);
+ let saved=await page.evaluate(()=>JSON.parse(localStorage.getItem(bfRememberKey)));
+ assert.equal(saved.refresh,'fixture-refresh-0');assert.equal(Object.keys(saved).sort().join(','),'owner,refresh,until');
+ assert.equal(await page.evaluate(()=>localStorage.getItem(bfRememberKey).includes('synthetic-password')),false);
+ await page.reload();await page.waitForFunction(()=>!!bfToken&&!bfBusy);
+ assert.equal(refreshCount,1);assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem(bfRememberKey)).refresh),'fixture-refresh-1');
+ await page.getByRole('button',{name:'Vandaag',exact:true}).click();
+ await page.getByText('Gewicht & lichaamssamenstelling',{exact:true}).waitFor();
+ assert.ok(await page.getByText('78,2 kg',{exact:true}).count()>=1);
+ const pair=await page.evaluate(()=>[JSON.parse(acRequestBody('day')),JSON.parse(acRequestBody('day'))]);
+ assert.notEqual(pair[0].request_id,pair[1].request_id);assert.equal(pair[0].plan.length,7);
+ await page.getByRole('button',{name:'Profiel',exact:true}).click();
+ await page.getByRole('button',{name:'Uitloggen',exact:true}).click();
+ await page.waitForFunction(()=>!bfToken&&!localStorage.getItem(bfRememberKey));
+ await page.reload();await page.waitForFunction(()=>!bfBusy);
+ assert.equal(await page.evaluate(()=>bfToken),null);
+ assert.equal(refreshCount,1);
+ assert.deepEqual(errors,[]);
+ console.log('PASS trusted device restore, rotation, logout, weight display and unique manual requests');
+ await ctx.close();
+ }
+
  }finally{await browser.close();server.close()}
 })().catch(e=>{console.error(e);server.close();process.exitCode=1});

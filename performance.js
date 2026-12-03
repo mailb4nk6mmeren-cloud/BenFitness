@@ -32,6 +32,18 @@ acRender=function(){if(tab==='today'||(tab==='history'&&['coach','overview'].inc
 bcRerender=function(){if(['today','profile'].includes(tab)||(tab==='history'&&['overview','strength','coach'].includes(bfPage)))render()};
 function p8Metric(kind,fn,unit,label){let r=bfLast(bfRows(kind),fn);return dTile(label,r?bfFmt(fn(r.payload),unit):'—',r?dateFmt(r.record_date)+(r.record_date===localDate()?' · vandaag':' · laatste meting'):'Niet beschikbaar')}
 function p8LoadToday(){if(!bfToken||bfBusy)return;bgCheck();acCheck();let gen=bfGeneration;setTimeout(()=>{if(gen!==bfGeneration||!bfToken||tab!=='today')return;if(!bgLoaded&&!bgBusy&&!bgError)bgLoad();if(!acLoaded&&!acBusy&&!acError)acLoad(false)},0)}
+
+function p8WeighIns(){return [...new Map(bfRows('weight').filter(r=>bfNumber(r.payload?.weight_kg)!==null&&r.payload.weight_kg>=20&&r.payload.weight_kg<=350).sort((a,b)=>a.record_date.localeCompare(b.record_date)||String(a.payload.measured_at).localeCompare(String(b.payload.measured_at))).map(r=>[r.record_date,r])).values()]}
+function p8WeightCard(target){
+ let rows=p8WeighIns(),last=rows.at(-1),c=dCard('Gewicht & lichaamssamenstelling','Garmin Connect · laatste weegmeting per kalenderdag.');if(!last){c.append(el('small','Nog geen Garmin-weegmetingen beschikbaar.'));return c}
+ let p=last.payload,w=bfRange(7),recent=rows.filter(r=>bfIn(r,w)),prior=rows.filter(r=>bfIn(r,bfRange(7,7))),mean=bfMean(recent.map(r=>r.payload.weight_kg)),prev=bfMean(prior.map(r=>r.payload.weight_kg));
+ c.append(dGrid(dTile('Gewicht',bfFmt(p.weight_kg,'kg'),dateFmt(last.record_date)+(target!==null?' · doel '+bfFmt(target,'kg'):'')),dTile('7-daags gemiddelde',recent.length>=3?bfFmt(mean,'kg'):'—',recent.length+' meetdagen'+(recent.length>=3&&prior.length>=3?' · verschil '+bfFmt(mean-prev,'kg'):' · minimaal 3 nodig'))));
+ let composition=[['Vetpercentage','body_fat_pct','%'],['Spiermassa (schatting)','muscle_mass_kg','kg'],['Lichaamswater','body_water_pct','%'],['Botmassa (schatting)','bone_mass_kg','kg'],['BMI','bmi','']].filter(x=>bfNumber(p[x[1]])!==null);
+ if(composition.length)c.append(dGrid(...composition.map(([label,field,unit])=>dTile(label,bfFmt(p[field],unit),dateFmt(last.record_date)))));
+ if(rows.length>=2)c.append(bfSeries('Gewichtsontwikkeling','Beschikbare dagelijkse weegmetingen',rows.map(r=>({date:r.record_date,value:r.payload.weight_kg})),'kg','#baff00'));
+ c.append(el('small','Lichaamssamenstelling is een weegschaalschatting. Vocht, voeding en meettijd beïnvloeden de uitkomst; korte veranderingen bewijzen geen spiergroei of vetverlies.'));return c
+}
+
 function p8Today(){
  let d=localDate(),i=(new Date(d+'T12:00:00').getDay()+6)%7,existing=state.logs[d+'|'+i],p=existing||state.plan[i];
  let title=el('section',undefined,'p8-today-heading');title.append(el('small',new Date(d+'T12:00:00').toLocaleDateString('nl-NL',{weekday:'long',day:'numeric',month:'long'})),el('h2','Vandaag'));app.append(title);
@@ -47,13 +59,13 @@ function p8Today(){
  let profile=bgRows[0],goal=profile?.profile,w=goal?.weight==null?null:Number(goal.weight),target=goal?.target_weight==null?null:Number(goal.target_weight);
  let sleepTile=dTile('Slaap',sleep?bfFmt(bfSleep(sleep.payload),'u'):'—',sleep?dateFmt(sleep.record_date)+(score!==null?' · score '+bfFmt(score):''):'Niet beschikbaar');
  let hrvTile=dTile('HRV nacht',hrv?bfFmt(bfHrv(hrv.payload),'ms'):'—',hrv?dateFmt(hrv.record_date)+(n>=3&&baseline!==null?' · vorige 7d '+bfFmt(baseline,'ms'):' · geen betrouwbare vergelijking'):'Niet beschikbaar');
- let weightTile=dTile('Laatste gewicht',bfFmt(w,'kg'),profile&&w!==null?'Invoer '+dateFmt(profile.created_at.slice(0,10))+(target!==null?' · doel '+bfFmt(target,'kg'):''):'Nog geen meting');
+ let weigh=p8WeighIns().at(-1);let weightTile=dTile('Laatste gewicht',bfFmt(weigh?weigh.payload.weight_kg:w,'kg'),weigh?'Garmin · '+dateFmt(weigh.record_date)+(target!==null?' · doel '+bfFmt(target,'kg'):''):profile&&w!==null?'Handmatige invoer · '+dateFmt(profile.created_at.slice(0,10))+(target!==null?' · doel '+bfFmt(target,'kg'):''):'Nog geen meting');
  h.append(dGrid(sleepTile,hrvTile,p8Metric('body_battery',bfBattery,'/100','Body Battery · laatst'),weightTile));
  let daily=bfRows('daily_health').at(-1);if(daily){let x=daily.payload||{},rest=bfNumber(x.restingHeartRate??x.heartRate?.restingValue),stress=bfNumber(x.averageStressLevel??x.stress?.avgLevel);h.append(dGrid(dTile('Rusthartslag',bfFmt(rest,'bpm'),dateFmt(daily.record_date)),dTile('Stress',bfFmt(stress),dateFmt(daily.record_date))))}else h.append(el('small','Rusthartslag en dagelijkse stress ontbreken momenteel in de Garmin-import.'));
- h.append(btn('Bekijk herstel & conditie',()=>{bfPage='recovery';changeTab('history')},'full'));app.append(h);
+ h.append(btn('Bekijk herstel & conditie',()=>{bfPage='recovery';changeTab('history')},'full'));app.append(h,p8WeightCard(target));
  let a=dCard('Advies van je coach'),latest=acReports.find(r=>r.status==='completed'&&r.period_end===d&&r.kind==='day')||acReports.find(r=>r.status==='completed'&&r.period_end===d&&r.kind==='morning')||acReports.find(r=>r.status==='completed'&&['day','morning'].includes(r.kind));
- if(latest){let paragraphs=String(latest.report||'').trim().split(/\n\s*\n/),first=paragraphs[0]||'';if(first.length<90&&paragraphs[1])first+='\n\n'+paragraphs[1];let excerpt=first.length>440?first.slice(0,440).replace(/\s+\S*$/,'')+'…':first;a.append(el('small',(latest.kind==='morning'?'Ochtendadvies':'Daganalyse')+' · '+dateFmt(latest.period_end)),el('p',excerpt,'p8-coach-excerpt'));if(latest.period_end!==d)a.append(el('small','Laatste beschikbare rapport, niet van vandaag.'))}else a.append(el('p',acBusy?'Rapporten laden…':'Nog geen dagrapport beschikbaar.','d-sub'));
- if(acError)a.append(el('p',acError,'empty'));a.append(btn('Lees analyse & vraag rapporten aan',()=>p8Go('coach'),'primary full'));app.append(a);
+ if(latest){let paragraphs=String(latest.report||'').trim().split(/\n\s*\n/),first=paragraphs[0]||'';if(first.length<90&&paragraphs[1])first+='\n\n'+paragraphs[1];let excerpt=first.length>440?first.slice(0,440).replace(/\s+\S*$/,'')+'…':first;a.append(el('small',(latest.kind==='morning'?'Ochtendadvies':'Daganalyse')+' · '+dateFmt(latest.period_end)+' · '+(latest.started_at?new Date(latest.started_at).toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'}):'')),el('p',excerpt,'p8-coach-excerpt'));if(latest.period_end!==d)a.append(el('small','Laatste beschikbare rapport, niet van vandaag.'))}else a.append(el('p',acBusy?'Rapporten laden…':'Nog geen dagrapport beschikbaar.','d-sub'));
+ if(acError)a.append(el('p',acError,'empty'));if(acLoaded){let fresh=btn(acBusy?'Analyse wordt gemaakt…':'Nieuwe daganalyse aanvragen',()=>{acKind='day';acGenerate()},'primary full');fresh.disabled=acBusy||bcRunning;a.append(fresh,el('small','Iedere nieuwe analyse is een betaalde API-aanroep; vorige rapporten blijven behouden.'))}a.append(btn('Lees volledige analyse & archief',()=>p8Go('coach'),'full'));app.append(a);
  let training=dCard('Recente trainingsbelasting','Afgelopen 7 kalenderdagen. Garmin-activiteiten en krachtlogboek staan apart om dubbeltelling te voorkomen.'),range=bfRange(7),ss=dStats(dBetween(dData().rows,range)),acts=bfRows('activity',range);
  training.append(dGrid(dTile('Krachtsets',String(ss.sets),'Lokaal geregistreerd'),dTile('Garmin-activiteiten',String(acts.length),'Beschikbare records')));app.append(training);
  let sync=dCard('Gegevensstatus'),last=bfRecords.map(r=>r.synced_at).filter(Boolean).sort().at(-1);
@@ -62,7 +74,7 @@ function p8Today(){
 }
 function p8Profile(){
  app.append(el('h2','Profiel'),bfConnection());let c=dCard('Account & instellingen');c.append(btn('Mijn doelen en doelhistorie',()=>{bfPage='goals';changeTab('history')},'primary full'),btn('AI Coach en automatische analyses',()=>p8Go('coach'),'full'),btn('Back-up & gegevens',()=>changeTab('data'),'full'));app.append(c,bcCloudCard());
- let a=dCard('Over BenFitness');let link=el('a','Bronvermelding oefenillustraties (CC BY-SA 4.0)');link.href='./EXERCISE-ART-LICENSE.md';link.target='_blank';link.rel='noopener';a.append(el('p','Versie 8.0 · Performance. Je schema, oefeningbibliotheek en onafgeronde trainingen zijn nog lokaal.','d-sub'),link);app.append(a)
+ let a=dCard('Over BenFitness');let link=el('a','Bronvermelding oefenillustraties (CC BY-SA 4.0)');link.href='./EXERCISE-ART-LICENSE.md';link.target='_blank';link.rel='noopener';a.append(el('p','Versie 8.0.2 · Performance. Je schema, oefeningbibliotheek en onafgeronde trainingen zijn nog lokaal.','d-sub'),link);app.append(a)
 }
 /* Local wall-clock timer. No background notification or medical claims. */
 const p8TimerKey='benfitness-rest-timer-v1';
