@@ -287,7 +287,8 @@ const server=http.createServer(async(req,res)=>{try{let p=new URL(req.url,'http:
  await page.waitForFunction(()=>!bfToken&&!localStorage.getItem(bfRememberKey));
  await page.reload();await page.waitForFunction(()=>!bfBusy);
  assert.equal(await page.evaluate(()=>bfToken),null);
- assert.equal(refreshCount,1);
+ assert.equal(refreshCount,2);
+ assert.equal(requests.length,2,'Recovery must not start paid requests');
  assert.deepEqual(errors,[]);
  console.log('PASS trusted device restore, rotation, logout, weight display and unique manual requests');
  await ctx.close();
