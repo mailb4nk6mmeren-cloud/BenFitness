@@ -108,7 +108,7 @@ const p8RecoveryOriginal=bfRecovery;
 bfRecovery=function(){p8RecoveryOriginal();if(bfLoaded){const raw=bgRows[0]?.profile?.target_weight;app.append(p8WeightCard(raw==null?null:Number(raw)))}};
 function p8Profile(){
  app.append(el('h2','Profiel'),bfConnection());let c=dCard('Account & instellingen');c.append(btn('Mijn doelen en doelhistorie',()=>{bfPage='goals';changeTab('history')},'primary full'),btn('AI Coach en automatische analyses',()=>p8Go('coach'),'full'),btn('Back-up & gegevens',()=>changeTab('data'),'full'));app.append(c,bfInitCard(),psCard(),bcCloudCard());
- let a=dCard('Over BenFitness');let link=el('a','Bronvermelding oefenillustraties (CC BY-SA 4.0)');link.href='./EXERCISE-ART-LICENSE.md';link.target='_blank';link.rel='noopener';a.append(el('p','Versie 8.2.1 · Training Experience. Schema en bibliotheek worden na de eerste keuze gesynchroniseerd. Onafgeronde trainingen zijn nog lokaal.','d-sub'),link);app.append(a)
+ let a=dCard('Over BenFitness');let link=el('a','Bronvermelding oefenillustraties (CC BY-SA 4.0)');link.href='./EXERCISE-ART-LICENSE.md';link.target='_blank';link.rel='noopener';a.append(el('p','Versie 8.3.0 · Health & Recovery. Schema en bibliotheek worden na de eerste keuze gesynchroniseerd. Onafgeronde trainingen zijn nog lokaal.','d-sub'),link);app.append(a)
 }
 /* Local wall-clock timer. No background notification or medical claims. */
 const p8TimerKey='benfitness-rest-timer-v1';
