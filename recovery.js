@@ -19,20 +19,21 @@ function rcLatest(rows,type){return rows.filter(r=>r.event_type===type).slice().
 function rcDaily(rows){const map=new Map();for(const r of rcLatest(rows,'checkin'))map.set(r.record_date,r);return [...map.values()]}
 function rcStatus(msg){rcMessage=msg;rcScopeAt=rcScope()}
 function rcRender(){if(tab==='today'||(tab==='history'&&bfPage==='recovery'))render()}
+function rcLabel(name,control){control.setAttribute('aria-label',name);return lab(name,control)}
 function rcModal(type,initial=null){
  const scope=rcScope(),{sheet,close}=modal(type==='checkin'?'Dagelijkse check-in':'Klachtobservatie');
  const p=initial?{...initial.payload}:{},v={date:initial?.record_date||localDate()},error=el('p','','error-message');
- const inputDate=inp(v.date,x=>v.date=x,{type:'date',max:localDate(),min:'2000-01-01'});sheet.append(lab('Datum',inputDate));
+ const inputDate=inp(v.date,x=>v.date=x,{type:'date',max:localDate(),min:'2000-01-01'});sheet.append(rcLabel('Datum',inputDate));
  if(type==='checkin'){
   sheet.append(el('small','1 = laag, 5 = hoog. Bij spierpijn en stress betekent hoog meer klachten of stress. Niet ingevuld blijft onbekend.'));
-  for(const [k,name] of rcFields)sheet.append(lab(name,sel([['','Niet ingevuld'],...Array.from({length:5},(_,i)=>[String(i+1),String(i+1)])],p[k]==null?'':String(p[k]),x=>p[k]=x)));
+  for(const [k,name] of rcFields)sheet.append(rcLabel(name,sel([['','Niet ingevuld'],...Array.from({length:5},(_,i)=>[String(i+1),String(i+1)])],p[k]==null?'':String(p[k]),x=>p[k]=x)));
  }else{
   sheet.append(el('small','Leg vast wat je merkt, zonder zelf een diagnose te stellen.'));
-  sheet.append(lab('Lichaamsregio',inp(p.region||'',x=>p.region=x,{maxLength:70,placeholder:'Bijv. schouder'})),lab('Zijde',sel([['onbekend','Onbekend'],['links','Links'],['rechts','Rechts'],['beide','Beide'],['n.v.t.','Niet van toepassing']],p.side||'onbekend',x=>p.side=x)));
-  for(const [k,name] of [['rest_pain','Pijn in rust (0–10)'],['movement_pain','Pijn bij beweging (0–10)']])sheet.append(lab(name,sel([['','Niet ingevuld'],...Array.from({length:11},(_,i)=>[String(i),String(i)])],p[k]==null?'':String(p[k]),x=>p[k]=x)));
-  sheet.append(lab('Provocerende beweging / situatie',inp(p.trigger||'',x=>p.trigger=x,{maxLength:120,placeholder:'Bijv. arm zijwaarts heffen'})),lab('Beperking in functie',inp(p.function||'',x=>p.function=x,{maxLength:120,placeholder:'Bijv. boven schouderhoogte reiken'})));
+  sheet.append(rcLabel('Lichaamsregio',inp(p.region||'',x=>p.region=x,{maxLength:70,placeholder:'Bijv. schouder'})),rcLabel('Zijde',sel([['onbekend','Onbekend'],['links','Links'],['rechts','Rechts'],['beide','Beide'],['n.v.t.','Niet van toepassing']],p.side||'onbekend',x=>p.side=x)));
+  for(const [k,name] of [['rest_pain','Pijn in rust (0–10)'],['movement_pain','Pijn bij beweging (0–10)']])sheet.append(rcLabel(name,sel([['','Niet ingevuld'],...Array.from({length:11},(_,i)=>[String(i),String(i)])],p[k]==null?'':String(p[k]),x=>p[k]=x)));
+  sheet.append(rcLabel('Provocerende beweging / situatie',inp(p.trigger||'',x=>p.trigger=x,{maxLength:120,placeholder:'Bijv. arm zijwaarts heffen'})),rcLabel('Beperking in functie',inp(p.function||'',x=>p.function=x,{maxLength:120,placeholder:'Bijv. boven schouderhoogte reiken'})));
  }
- const note=area(p.note||'',x=>p.note=x);note.maxLength=400;sheet.append(lab('Notitie (optioneel)',note),el('small','Wordt eerst lokaal opgeslagen. Alleen na expliciete synchronisatie beschikbaar voor de cloudcoach.'),error,btn('Lokaal opslaan',()=>{try{if(scope!==rcScope())throw Error('Account gewijzigd. Open de registratie opnieuw.');const entry=rcClean({event_id:crypto.randomUUID(),record_date:v.date,event_type:type,recorded_at:new Date().toISOString(),payload:p,cloud:false});const rows=rcRead(scope);if(rows.length>=3000)throw Error('Lokale limiet bereikt. Exporteer eerst je herstelhistorie.');rcWrite(scope,[...rows,entry]);rcStatus('Herstelregistratie lokaal opgeslagen.');close();rcRender()}catch(e){error.textContent=e.message||'Opslaan mislukt.'}},'primary full'));
+ const note=area(p.note||'',x=>p.note=x);note.maxLength=400;sheet.append(rcLabel('Notitie (optioneel)',note),el('small','Wordt eerst lokaal opgeslagen. Alleen na expliciete synchronisatie beschikbaar voor de cloudcoach.'),error,btn('Lokaal opslaan',()=>{try{if(scope!==rcScope())throw Error('Account gewijzigd. Open de registratie opnieuw.');const entry=rcClean({event_id:crypto.randomUUID(),record_date:v.date,event_type:type,recorded_at:new Date().toISOString(),payload:p,cloud:false});const rows=rcRead(scope);if(rows.length>=3000)throw Error('Lokale limiet bereikt. Exporteer eerst je herstelhistorie.');rcWrite(scope,[...rows,entry]);rcStatus('Herstelregistratie lokaal opgeslagen.');close();rcRender()}catch(e){error.textContent=e.message||'Opslaan mislukt.'}},'primary full'));
 }
 async function rcFetch(scope,gen){
  const rows=[];
