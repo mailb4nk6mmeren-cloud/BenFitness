@@ -58,3 +58,33 @@ function bfInitCard(){
  c.append(el('small','Schemasynchronisatie heeft een eigen status onder Profiel. Automatische workoutupload: '+(bcSettings().enabled?'aan':'uit')+'.'));
  let refresh=btn(bfBusy||bfInitRun?'Gegevens laden…':'Alle gegevens vernieuwen',bfRefresh,'full');refresh.disabled=bfBusy||!!bfInitRun;c.append(refresh);return c
 }
+
+/* Manual paid-analysis preflight. Existing cloud data and the existing owner-authenticated
+   Garmin importer only; no automatic paid calls. Cooldown is per account/browser session. */
+let bfCoachImportAttempt=null;
+function bfGarminImportFresh(now=Date.now()){
+ const stamps=bfRecords.map(r=>Date.parse(r.synced_at||'')).filter(t=>Number.isFinite(t)&&t<=now);
+ const newest=stamps.length?Math.max(...stamps):null;
+ return newest!==null&&now-newest<=3*3600000;
+}
+async function bfCoachPreflight(gen){
+ const owner=bcOwner,current=()=>bfInitCurrent(gen,owner);
+ if(!current())return {cancelled:true};
+ let readOK=false;
+ try{await bfRead(bfToken,gen);readOK=current()}catch{}
+ if(!current())return {cancelled:true};
+ if(readOK&&bfGarminImportFresh())return {ok:true};
+ const recent=bfCoachImportAttempt?.owner===owner&&Date.now()-bfCoachImportAttempt.at<15*60000;
+ if(recent)return {ok:false,reason:'Garmin is niet recent genoeg of kon niet worden opgehaald. Er is kort geleden al een importpoging gedaan.'};
+ bfCoachImportAttempt={owner,at:Date.now()};
+ let complete=false;
+ try{
+  const response=await fetch(bfURL+'/functions/v1/benfitness-garmin-import',{method:'POST',headers:bfHeaders(bfToken),body:'{}',cache:'no-store',signal:AbortSignal.timeout(65000)});
+  const result=await response.json();complete=response.ok&&result.ok===true;
+ }catch{}
+ if(!current())return {cancelled:true};
+ readOK=false;
+ try{await bfRead(bfToken,gen);readOK=current()}catch{}
+ if(!current())return {cancelled:true};
+ return complete&&readOK&&bfGarminImportFresh()?{ok:true}:{ok:false,reason:'Garmin verversen is mislukt of onvolledig. De AI-coach kan verouderde of ontbrekende gegevens ontvangen.'};
+}

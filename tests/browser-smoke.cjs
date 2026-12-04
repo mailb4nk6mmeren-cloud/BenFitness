@@ -101,7 +101,7 @@ const server=http.createServer(async(req,res)=>{try{let p=new URL(req.url,'http:
  {
  const ctx=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'}),page=await ctx.newPage(),errors=[];
  page.on('pageerror',e=>errors.push(String(e)));
- let refreshCount=0,logoutCount=0,requests=[],reads={},failGarmin=false,planVersions=[],planWrites=0;
+ let refreshCount=0,logoutCount=0,requests=[],reads={},failGarmin=false,freshGarmin=false,importCalls=0,planVersions=[],planWrites=0;
  let owner='fixture-owner',token=()=> 'fixture.'+Buffer.from(JSON.stringify({exp:Math.floor(Date.now()/1000)+3600})).toString('base64url')+'.fixture';
  let session=()=>({access_token:token(),refresh_token:'fixture-refresh-'+refreshCount,user:{id:owner,email_confirmed_at:'2026-01-01T00:00:00Z'}});
  await ctx.route('https://**/*',async route=>{
@@ -110,6 +110,7 @@ const server=http.createServer(async(req,res)=>{try{let p=new URL(req.url,'http:
   if(route.request().method()==='OPTIONS')return json({});
   if(p.endsWith('/auth/v1/token')){if(u.searchParams.get('grant_type')==='refresh_token'){let body=route.request().postDataJSON();assert.equal(body.refresh_token,'fixture-refresh-'+refreshCount);refreshCount++}return json(session())}
   if(p.endsWith('/auth/v1/logout')){logoutCount++;return json({})}
+  if(p.includes('/functions/v1/benfitness-garmin-import')){importCalls++;return json({ok:false,message:'Fixture upstream unavailable'})}
   if(p.includes('/functions/v1/benfitness-ai-coach')){let b=route.request().postDataJSON();requests.push(b);return json({ok:true,status:'completed'})}
   if(p.includes('/rest/v1/'))reads[p]=(reads[p]||0)+1;
   if(p.includes('/rest/v1/benfitness_garmin_records')&&failGarmin)return route.fulfill({status:503,headers:{'Access-Control-Allow-Origin':'*'},body:'Unavailable'});
@@ -118,7 +119,7 @@ const server=http.createServer(async(req,res)=>{try{let p=new URL(req.url,'http:
   if(p.includes('/rest/v1/benfitness_goal_versions'))return json([{id:'fixture-goal',created_at:'2026-12-02T07:00:00Z',profile:{weight:78.2,target_weight:80}}]);
   if(p.includes('/rest/v1/benfitness_coach_reports'))return json([{id:'fixture-report',kind:'day',status:'completed',started_at:'2026-12-02T07:00:00Z',period_start:'2026-12-02',period_end:'2026-12-02',report:'Fixture report'}]);
   if(p.includes('/rest/v1/benfitness_coach_settings'))return json([{enabled:false}]);
-  if(p.includes('/rest/v1/benfitness_garmin_records'))return json([{record_type:'weight',record_date:'2026-12-02',payload:{measured_at:'2026-12-02T07:00:00Z',weight_kg:78.2,body_fat_pct:18.2,muscle_mass_kg:33.1}}]);
+  if(p.includes('/rest/v1/benfitness_garmin_records'))return json([{record_type:'weight',record_date:'2026-12-02',synced_at:new Date(Date.now()-(freshGarmin?0:4*3600000)).toISOString(),payload:{measured_at:'2026-12-02T07:00:00Z',weight_kg:78.2,body_fat_pct:18.2,muscle_mass_kg:33.1}}]);
   if(p.includes('/rest/v1/'))return json([]);
   return route.abort()
  });
@@ -183,6 +184,16 @@ const server=http.createServer(async(req,res)=>{try{let p=new URL(req.url,'http:
 
  const pair=await page.evaluate(()=>[JSON.parse(acRequestBody('day')),JSON.parse(acRequestBody('day'))]);
  assert.notEqual(pair[0].request_id,pair[1].request_id);assert.equal(pair[0].plan.length,7);
+ assert.equal(importCalls,0,'login, restore and ordinary refresh must not trigger Garmin import');
+ const cancelled=await page.evaluate(async()=>{let original=window.confirm,msg=[];window.confirm=m=>{msg.push(m);return msg.length===1};try{await acGenerate();return {msg,status:acMessage}}finally{window.confirm=original}});
+ assert.equal(importCalls,1);assert.equal(requests.length,0);assert.equal(cancelled.msg.length,2);assert.match(cancelled.msg[1],/mislukt of onvolledig/);assert.match(cancelled.status,/geannuleerd/);
+ const fallback=await page.evaluate(async()=>{let original=window.confirm,msg=[];window.confirm=m=>{msg.push(m);return true};try{await acGenerate();return msg}finally{window.confirm=original}});
+ assert.equal(importCalls,1,'avoid repeated Garmin requests during cooldown');assert.equal(requests.length,1);assert.equal(fallback.length,2);assert.match(fallback[1],/kort geleden/);
+ freshGarmin=true;
+ const fresh=await page.evaluate(async()=>{let original=window.confirm,msg=[];window.confirm=m=>{msg.push(m);return true};try{await acGenerate();return msg}finally{window.confirm=original}});
+ assert.equal(importCalls,1);assert.equal(requests.length,2);assert.equal(fresh.length,1);assert.notEqual(requests[0].request_id,requests[1].request_id);
+ console.log('PASS manual AI preflight: stale import, cancellation without paid request, explicit fallback, cooldown, fresh data');
+
  await page.getByRole('button',{name:'Profiel',exact:true}).click();
  await page.getByRole('button',{name:'Uitloggen',exact:true}).click();
  await page.waitForFunction(()=>!bfToken&&!localStorage.getItem(bfRememberKey));
