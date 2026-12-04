@@ -1,4 +1,40 @@
 /* 8.2 — explicit work-set confirmation and fast training UI. Existing historical workouts remain compatible. */
+/* Warm-ups are stored separately from work sets, including in cloud payloads. */
+function txExportRows(rows,s){return (rows||[]).map((r,i)=>({set:i+1,kg:r.kg,reps:r.reps,rir:r.rir,done:savedSet(s,r)})).filter(r=>r.kg!==''||r.reps!==''||r.done)}
+function txImportRows(values,finished,limit=500,strict=false){
+ if(!Array.isArray(values))return [];
+ const rows=[],used=new Set();
+ for(const [i,r] of values.entries()){
+  if(!r||typeof r!=='object')throw Error('Ongeldige set');
+  const n=Number(r.set??(strict?NaN:i+1));
+  if(!Number.isInteger(n)||n<1||n>limit||used.has(n)||(strict&&(!validSet(r)||r.done!==true)))throw Error('Ongeldige setpositie');
+  used.add(n);while(rows.length<n)rows.push(blank());
+  rows[n-1]={kg:r.kg??'',reps:r.reps??'',rir:r.rir??'',done:r.done!==false&&validSet(r),...(finished&&r.done===false?{excluded:true}:{})};
+ }
+ return rows
+}
+function txWarmups(e){return Array.isArray(e.warmups)?e.warmups:[]}
+function txAllRows(e){return [...txWarmups(e),...(e.rows||[])]}
+function txWarmCount(s){return (s.ex||[]).flatMap(txWarmups).filter(r=>savedSet(s,r)).length}
+function txWarmPanel(e,s,updateProgress){
+ const panel=el('details',undefined,'tx-warm-panel'),rows=txWarmups(e);
+ panel.open=rows.length>0;
+ panel.append(el('summary','Warming-up · '+rows.filter(r=>savedSet(s,r)).length+'/'+rows.length),el('small','Apart geregistreerd; telt niet mee voor werksets, progressie, PR’s of werksetvolume.'));
+ for(const [i,r] of rows.entries()){
+  const gr=el('div',undefined,'tx-set-grid'),info=el('div',undefined,'tx-prev-cell');info.append(el('strong','W'+(i+1)),el('small','Warming-up'));
+  const label=e.name+' warming-up '+(i+1),stateText=el('small','','tx-set-state');
+  const refresh=()=>{const done=savedSet(s,r);toggle.textContent=done?'✓':'○';toggle.setAttribute('aria-pressed',String(done));toggle.disabled=s.finished||!validSet(r);toggle.classList.toggle('active',done);stateText.textContent=done?'Uitgevoerd':s.finished?'Niet uitgevoerd':validSet(r)?'Ingevuld · onbevestigd':'Nog niet ingevuld';panel.querySelector('summary').textContent='Warming-up · '+rows.filter(x=>savedSet(s,x)).length+'/'+rows.length;updateProgress()};
+  const edit=(field,v)=>{if(s.finished||String(r[field]??'')===String(v))return;r[field]=v;r.done=false;delete r.excluded;save();refresh()};
+  const kg=inp(r.kg,v=>edit('kg',v),{type:'text',inputMode:'decimal',placeholder:'kg',ariaLabel:label+' kg'});
+  const reps=repButton(r.reps,v=>{edit('reps',v);render()},label);
+  const rir=inp(r.rir,v=>edit('rir',v),{type:'number',inputMode:'numeric',min:'0',max:'10',placeholder:'–',ariaLabel:label+' RIR'});
+  const toggle=btn('○',()=>{if(s.finished||!validSet(r))return;const old={...r},on=!savedSet(s,r);r.done=on;if(on)delete r.excluded;else r.excluded=true;if(!save()){Object.keys(r).forEach(k=>delete r[k]);Object.assign(r,old);showError('Warming-up niet opgeslagen.');return}refresh();if(on&&txAutoRest())p8TimerStart(e)},'tx-set-toggle');
+  toggle.setAttribute('aria-label',label+' uitgevoerd');kg.disabled=reps.disabled=rir.disabled=s.finished;gr.append(info,kg,reps,rir,toggle,stateText);panel.append(gr);refresh();
+ }
+ if(!s.finished){const addSet=btn('+ Warming-upset',()=>{if(rows.length>=20)return;if(!Array.isArray(e.warmups))e.warmups=[];e.warmups.push(blank());if(!save()){e.warmups.pop();showError('Warming-up niet toegevoegd.');return}render()},'full');addSet.disabled=rows.length>=20;panel.append(addSet);
+ if(rows.length)panel.append(btn('− Laatste warming-upset',()=>{const r=rows.at(-1);if((marked(r)||validSet(r))&&!confirm('Laatste warming-upset verwijderen?'))return;rows.pop();if(!save()){rows.push(r);showError('Warming-up niet verwijderd.');return}render()},'full'))}
+ return panel
+}
 const txTimerPref='benfitness-auto-rest-v1';
 function txAutoRest(){try{return localStorage.getItem(txTimerPref)==='1'}catch{return false}}
 function txSetAutoRest(on){try{localStorage.setItem(txTimerPref,on?'1':'0')}catch{status('Timerinstelling kon niet worden opgeslagen.')}}
@@ -21,7 +57,7 @@ function txSuggestion(e,s,prev){
  if(history.length!==1)return 'Meerdere vergelijkbare trainingen op dezelfde datum; geen automatisch voorstel.';
  const symptom=[s.pain,s.nextPain,history[0]?.pain,history[0]?.nextPain].some(v=>Number.isFinite(num(v))&&num(v)>0);
  if(symptom)return 'Klachten geregistreerd: verhoog niet op basis van deze regel; beoordeel eerst je belastbaarheid.';
- if(rows.some(r=>!Number.isFinite(num(r.rir))))return 'RIR ontbreekt: houd het gewicht voorlopig gelijk en beoordeel de uitvoering.';
+ if(rows.some(r=>!Number.isFinite(num(r.rir))||num(r.rir)<0||num(r.rir)>10))return 'RIR ontbreekt: houd het gewicht voorlopig gelijk en beoordeel de uitvoering.';
  if(rows.some(r=>num(r.reps)<range[0]||num(r.rir)<target[0]))return 'Houd het gewicht gelijk of verlaag indien nodig; het vorige doel was nog niet comfortabel gehaald.';
  if(rows.every(r=>num(r.reps)>=range[1]&&num(r.rir)>=target[0]))return 'Alle sets bereikten de bovengrens met voldoende RIR. Overweeg de kleinste beschikbare gewichtsstap, alleen bij goed herstel en klachtenvrije uitvoering.';
  return 'Houd het gewicht gelijk en probeer binnen het doelbereik meer herhalingen te halen.';
@@ -31,26 +67,26 @@ function txFinish(s){
  if(s.finished)return;
  if(s.type!=='strength'){finishWorkout(s,false);return}
  document.activeElement?.blur();
- const entries=s.ex.flatMap(e=>e.rows.map((r,i)=>({e,r,i}))).filter(x=>validSet(x.r));
- if(!entries.length){let {sheet,close}=modal('Nog geen geldige sets');sheet.append(el('p','Vul voor minstens één uitgevoerde set gewicht en herhalingen in.'),btn('Terug',close,'primary full'));return}
+ const entries=s.ex.flatMap(e=>[...txWarmups(e).map((r,i)=>({e,r,i,warm:true})),...e.rows.map((r,i)=>({e,r,i,warm:false}))]).filter(x=>validSet(x.r));
+ if(!entries.length){let {sheet,close}=modal('Nog geen geldige sets');sheet.append(el('p','Vul voor minstens één uitgevoerde werkset of warming-upset gewicht en herhalingen in.'),btn('Terug',close,'primary full'));return}
  let {sheet,close}=modal('Bevestig uitgevoerde sets'),picked=new Set(entries.filter(x=>marked(x.r)&&!x.r.excluded).map(x=>x.r)),checks=[];
  const total=el('p','','muted'),submit=btn('Bevestig en sla workout op',()=>{if(!picked.size)return;close();txCommit(s,picked)},'primary full');
- const refresh=()=>{total.textContent=picked.size+' van '+entries.length+' geldige sets geselecteerd. Niet-geselecteerde sets blijven lokaal bewaard maar tellen niet mee.';submit.disabled=!picked.size;checks.forEach(([r,c])=>c.checked=picked.has(r))};
+ const refresh=()=>{total.textContent=picked.size+' van '+entries.length+' geldige sets geselecteerd. Niet-geselecteerde sets blijven lokaal bewaard maar tellen niet mee. Warming-ups tellen niet als werksets.';submit.disabled=!picked.size;checks.forEach(([r,c])=>c.checked=picked.has(r))};
  sheet.append(el('p','Selecteer alleen wat je echt hebt uitgevoerd. Vooraf ingevulde sets zijn niet automatisch uitgevoerd.'),row(btn('Alles uitgevoerd',()=>{entries.forEach(x=>picked.add(x.r));refresh()}),btn('Selectie wissen',()=>{picked.clear();refresh()})),total);
- for(const {e,r,i} of entries){const c=el('input');c.type='checkbox';c.style.width='auto';c.style.minHeight='28px';c.onchange=()=>{if(c.checked)picked.add(r);else picked.delete(r);refresh()};const l=el('label',undefined,'tx-confirm-row');l.append(c,el('span',e.name+' · set '+(i+1)+' · '+txSetText(r)));sheet.append(l);checks.push([r,c])}
+ for(const {e,r,i,warm} of entries){const c=el('input');c.type='checkbox';c.style.width='auto';c.style.minHeight='28px';c.onchange=()=>{if(c.checked)picked.add(r);else picked.delete(r);refresh()};const l=el('label',undefined,'tx-confirm-row');l.append(c,el('span',e.name+' · '+(warm?'warming-up ':'werkset ')+(i+1)+' · '+txSetText(r)));sheet.append(l);checks.push([r,c])}
  sheet.append(submit);refresh();
 }
 requestFinish=txFinish;
 function txCommit(s,picked){
  if(s.finished||!picked.size)return;
- const rows=s.ex.flatMap(e=>e.rows),snapshot=rows.map(r=>[r,{...r}]),oldFinished=s.finished,oldTime=s.finishedAt;
+ const rows=s.ex.flatMap(txAllRows),snapshot=rows.map(r=>[r,{...r}]),oldFinished=s.finished,oldTime=s.finishedAt;
  for(const r of rows){r.done=picked.has(r)&&validSet(r);if(r.done){delete r.excluded;delete r.plannedCopy}else r.excluded=true}
  if(!rows.some(r=>r.done)){for(const [r,old] of snapshot){Object.keys(r).forEach(k=>delete r[k]);Object.assign(r,old)}return}
  s.finished=true;s.finishedAt=new Date().toISOString();
  if(!save()){for(const [r,old] of snapshot){Object.keys(r).forEach(k=>delete r[k]);Object.assign(r,old)}s.finished=oldFinished;if(oldTime===undefined)delete s.finishedAt;else s.finishedAt=oldTime;showError('Workout niet opgeslagen; je invoer is behouden.');return}
  if(p8Timer)p8TimerStop();render();const {sheet,close}=modal('Workout opgeslagen');
  const selected=s.ex.flatMap(e=>e.rows.filter(r=>savedSet(s,r)).map(r=>({e,r}))),volume=selected.filter(x=>dMode(x.e)==='load').reduce((a,x)=>a+num(x.r.kg)*num(x.r.reps),0);
- sheet.append(el('h3',s.name),el('p',selected.length+' uitgevoerde sets · '+new Set(selected.map(x=>x.e.id)).size+' oefeningen'),el('p','Extern volume: '+Math.round(volume*100)/100+' kg (gewicht × reps; alleen externe belasting).','muted'));
+ sheet.append(el('h3',s.name),el('p',selected.length+' uitgevoerde werksets · '+txWarmCount(s)+' warming-upsets · '+s.ex.filter(e=>txAllRows(e).some(r=>savedSet(s,r))).length+' oefeningen'),el('p',selected.some(x=>dMode(x.e)==='load'&&num(x.r.kg)>0)?'Extern werksetvolume: '+Math.round(volume*100)/100+' kg (gewicht × reps; alleen externe belasting).':'Geen gemeten extern werksetvolume.','muted'));
  const prs=[];
  for(const e of s.ex){if(dMode(e)!=='load')continue;const old=Object.values(state.logs).filter(w=>w!==s&&finishedLike(w)&&w.date<s.date).flatMap(w=>(w.ex||[]).filter(x=>x.id===e.id).flatMap(x=>x.rows.filter(r=>savedSet(w,r)).map(r=>num(r.kg))));const current=e.rows.filter(r=>savedSet(s,r)).map(r=>num(r.kg));if(old.length&&current.length&&Math.max(...current)>Math.max(...old))prs.push(e.name+' · '+Math.max(...current)+' kg')}
  if(prs.length)sheet.append(el('h3','Nieuwe hoogste geregistreerde gewichten'),...prs.map(p=>el('p',p,'muted')));
@@ -58,7 +94,7 @@ function txCommit(s,picked){
 }
 function txReplace(e,s){
  if(s.finished)return;
- if(e.rows.some(r=>marked(r)||String(r.kg??'').trim()||String(r.reps??'').trim()||String(r.rir??'').trim())){alert('Deze oefening bevat invoer. Voeg liever een nieuwe oefening toe zodat bestaande prestaties behouden blijven.');return}
+ if(txAllRows(e).some(r=>marked(r)||String(r.kg??'').trim()||String(r.reps??'').trim()||String(r.rir??'').trim())){alert('Deze oefening bevat invoer. Voeg liever een nieuwe oefening toe zodat bestaande prestaties behouden blijven.');return}
  const {sheet,close}=modal('Vervang oefening');
  const choices=[...catalog().values()].filter(x=>!s.ex.some(y=>y.id===x.id)&&muscleFor(x)===muscleFor(e)&&dMode(x)===dMode(e)).sort((a,b)=>a.name.localeCompare(b.name));
  sheet.append(el('p','Zelfde primaire spiergroep en belastingstype. Controleer apparatuur, techniek en eventuele klachten; alternatieven zijn geen medisch advies. Alleen deze workout verandert.','muted'));
@@ -67,17 +103,17 @@ function txReplace(e,s){
 }
 function txStrength(s){
  const all=s.ex.flatMap(e=>e.rows);const confirmed=all.filter(r=>savedSet(s,r)).length;
- const count=el('small',confirmed+' / '+all.length+' sets bevestigd','tx-progress-label'),progress=el('div',undefined,'progress'),fill=el('i');progress.append(fill);app.append(count,progress);
- const updateProgress=()=>{let n=all.filter(r=>savedSet(s,r)).length;count.textContent=n+' / '+all.length+' sets bevestigd';fill.style.width=(all.length?100*n/all.length:0)+'%'};updateProgress();
+ const count=el('small',confirmed+' / '+all.length+' werksets bevestigd','tx-progress-label'),progress=el('div',undefined,'progress'),fill=el('i');progress.append(fill);app.append(count,progress);
+ const updateProgress=()=>{let n=all.filter(r=>savedSet(s,r)).length;count.textContent=n+' / '+all.length+' werksets bevestigd · '+txWarmCount(s)+' warming-upsets';fill.style.width=(all.length?100*n/all.length:0)+'%'};updateProgress();
  if(!s.finished){const auto=el('input');auto.type='checkbox';auto.checked=txAutoRest();auto.style.width='auto';auto.onchange=()=>txSetAutoRest(auto.checked);let l=el('label',undefined,'tx-confirm-row');l.append(auto,el('span','Start rusttimer na setbevestiging'));app.append(l)}
  for(const e of s.ex){
   const c=card();c.classList.add('fx-ex-card');const prev=txPrevious(e,s);
   const secondary=(dSecondary[e.id]||[]).filter(m=>m!==muscleFor(e));
-  c.append(fxExerciseHeader(e,[e.rows.length+' sets',e.reps?e.reps+' reps':'',e.rir?'RIR '+e.rir:'',e.rest?'rust '+e.rest:''].filter(Boolean).join(' · ')));
+  c.append(fxExerciseHeader(e,[e.rows.length+' werksets',e.reps?e.reps+' reps':'',e.rir?'RIR '+e.rir:'',e.rest?'rust '+e.rest:''].filter(Boolean).join(' · ')));
   if(secondary.length)c.append(el('small','Secundair: '+secondary.join(', ')));
   if(!s.finished){c.append(p8TimerControls(e,s));const actions=el('div',undefined,'p8-training-actions');const copy=btn('Vorige kg',()=>fxCopyWeights(e,s,prev),'fx-copy-button');copy.disabled=!prev||!e.rows.some(r=>!marked(r));actions.append(copy,btn('Vervangen',()=>txReplace(e,s),'fx-copy-button'));c.append(actions,el('p',txSuggestion(e,s,prev),'tx-suggestion'))}
   if(prev)c.append(el('small','Vorige afgeronde training: '+dateFmt(prev.date)));
-  const head=el('div',undefined,'tx-set-grid');['Set / vorige','kg','Reps','RIR','Uitgev.'].forEach(v=>head.append(el('small',v)));c.append(head);
+  const head=el('div',undefined,'tx-set-grid');['Set / vorige','kg','Reps','RIR','Uitgev.'].forEach(v=>head.append(el('small',v)));if(!s.finished||txWarmups(e).length)c.append(txWarmPanel(e,s,updateProgress));c.append(head);
   const weightInputs=[],refreshes=[];
   for(const [i,r] of e.rows.entries()){
    const gr=el('div',undefined,'tx-set-grid'),info=el('div',undefined,'tx-prev-cell'),last=prev?.rows[i];
