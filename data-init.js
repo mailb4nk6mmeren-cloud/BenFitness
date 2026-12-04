@@ -50,7 +50,11 @@ function bfInitCard(){
   let line=el('div',undefined,'d-insight');line.append(el('strong',label),el('small',word+(x?.at?' · '+new Date(x.at).toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'}):'')));if(x?.error)line.append(el('small',x.error));c.append(line)
  }
  let newest=bfRecords.map(r=>r.synced_at).filter(Boolean).sort().at(-1);
- c.append(el('small',newest?'Garmin: laatste serverimport '+new Date(newest).toLocaleString('nl-NL')+'. Meetmomenten kunnen ouder zijn.':'Garmin: geen serverimport zichtbaar.'));
+ const imported=newest?Date.parse(newest):NaN;
+ c.append(el('small',Number.isFinite(imported)?'Garmin: laatste serverimport '+new Date(imported).toLocaleString('nl-NL')+'. Meetmomenten kunnen ouder zijn.':'Garmin: geen serverimport zichtbaar.'));
+ if(bfLoaded&&(!Number.isFinite(imported)||Date.now()-imported>3*3600000||imported>Date.now()+300000)){
+  let warning=el('p','Garmin-import mogelijk verouderd. Laden uit de cloud betekent niet dat Garmin nieuwe metingen heeft aangeleverd.','empty');warning.setAttribute('role','status');c.append(warning)
+ }
  c.append(el('small','Schemasynchronisatie heeft een eigen status onder Profiel. Automatische workoutupload: '+(bcSettings().enabled?'aan':'uit')+'.'));
  let refresh=btn(bfBusy||bfInitRun?'Gegevens laden…':'Alle gegevens vernieuwen',bfRefresh,'full');refresh.disabled=bfBusy||!!bfInitRun;c.append(refresh);return c
 }
