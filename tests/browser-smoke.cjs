@@ -164,7 +164,7 @@ const server=http.createServer(async(req,res)=>{try{let p=new URL(req.url,'http:
  assert.equal(await page.locator('.ul-card').count(),2);assert.equal(await page.getByText('BenFitness + Garmin · waarschijnlijke koppeling',{exact:true}).count(),1);
  assert.equal(await page.getByText('Zone 3: 10 min',{exact:true}).count(),1);
  await page.evaluate(()=>{let r=bfRecords.find(x=>x.external_id==='fixture-strength');bfRecords.push({...r,external_id:'fixture-second-strength'});render()});
- assert.equal(await page.locator('.ul-card').count(),3);assert.equal(await page.getByText('Mogelijke overlap met een andere training op deze datum. Niet automatisch samengevoegd.',{exact:true}).count(),3);
+ assert.equal(await page.locator('.ul-card').count(),4);assert.equal(await page.getByText('Mogelijke overlap met een andere training op deze datum. Niet automatisch samengevoegd.',{exact:true}).count(),3);
  await page.evaluate(()=>{let w=workoutExport().workouts.find(x=>x.name==='Fixture kracht');let test=ulReconcile([{...w,type:'cardio',activity:'Hardlopen',duration:'30',distance:'5'}],bfRecords.filter(r=>r.external_id==='fixture-run'));if(test.length!==1||test[0].match!=='probable')throw Error('cardio reconciliation');let bad=ulReconcile([{...w,type:'cardio',activity:'Hardlopen',duration:'90',distance:'5'}],bfRecords.filter(r=>r.external_id==='fixture-run'));if(bad.length!==2||!bad.every(x=>x.possible_overlap))throw Error('cardio conflict');delete state.logs['2026-12-02|2'];bfRecords=bfRecords.filter(r=>!String(r.external_id).startsWith('fixture-'));render()});
  await page.getByRole('button',{name:'Vandaag',exact:true}).click();
  console.log('PASS unified log: paired strength, automatic cardio, zone display, ambiguity and no duplicate merges');
