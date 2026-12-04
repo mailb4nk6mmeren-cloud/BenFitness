@@ -1,7 +1,7 @@
 /* Central account-data initialization. No paid AI calls and no changes to upload consent. */
-const bfInitSources=[['garmin','Garmin · sport, herstel en gewicht'],['workouts','Cloudworkouts'],['goals','Doelen en doelhistorie'],['coach','AI-rapporten en instellingen']];
+const bfInitSources=[['garmin','Garmin · sport, herstel en gewicht'],['workouts','Cloudworkouts'],['goals','Doelen en doelhistorie'],['coach','AI-rapporten en instellingen'],['plan','Trainingsschema en oefeningenbibliotheek']];
 let bfInitRun=null,bfInitAt=0,bfInitState={};
-function bfInitReset(){bfInitRun=null;bfInitAt=0;bfInitState={}}
+function bfInitReset(){psReset();bfInitRun=null;bfInitAt=0;bfInitState={}}
 function bfInitCurrent(gen,owner){return gen===bfGeneration&&owner===bcOwner&&!!bfToken}
 function bfInitRender(){if(tab==='history'&&bfPage==='goals'&&bgLoaded&&document.activeElement?.matches?.('input,textarea,select'))return;bfRerender()}
 async function bfInitialize(gen=bfGeneration,manual=false,failedOnly=false){
@@ -12,9 +12,9 @@ async function bfInitialize(gen=bfGeneration,manual=false,failedOnly=false){
   garmin:async()=>{await bfRead(bfToken,gen);return bfInitCurrent(gen,owner)},
   workouts:async()=>{if(bcRunning)return false;return await bcSync(manual,false,!bcSettings().enabled)},
   goals:()=>bgLoad(),
-  coach:()=>acLoad(false)
+  coach:()=>acLoad(false),plan:()=>psSync()
  };
- const errors={garmin:()=>bfMessage,workouts:()=>bcStatus,goals:()=>bgError,coach:()=>[acError,acSettingsError].filter(Boolean).join(' · ')};
+ const errors={garmin:()=>bfMessage,workouts:()=>bcStatus,goals:()=>bgError,coach:()=>[acError,acSettingsError].filter(Boolean).join(' · '),plan:()=>psError};
  const selected=bfInitSources.filter(([k])=>!failedOnly||bfInitState[k]?.status!=='ok');
  for(let [k] of selected)bfInitState[k]={status:'loading',at:bfInitState[k]?.at||null};
  run.promise=(async()=>{
@@ -51,6 +51,6 @@ function bfInitCard(){
  }
  let newest=bfRecords.map(r=>r.synced_at).filter(Boolean).sort().at(-1);
  c.append(el('small',newest?'Garmin: laatste serverimport '+new Date(newest).toLocaleString('nl-NL')+'. Meetmomenten kunnen ouder zijn.':'Garmin: geen serverimport zichtbaar.'));
- c.append(el('small','Trainingsschema en oefeningenbibliotheek staan nog lokaal. Automatische workoutupload: '+(bcSettings().enabled?'aan':'uit')+'.'));
+ c.append(el('small','Schemasynchronisatie heeft een eigen status onder Profiel. Automatische workoutupload: '+(bcSettings().enabled?'aan':'uit')+'.'));
  let refresh=btn(bfBusy||bfInitRun?'Gegevens laden…':'Alle gegevens vernieuwen',bfRefresh,'full');refresh.disabled=bfBusy||!!bfInitRun;c.append(refresh);return c
 }
