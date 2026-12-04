@@ -5,7 +5,7 @@ const http=require('node:http');
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const root=path.resolve(__dirname,'..');
-const files=new Set(['index.html','performance.js','data-init.js','plan-sync.js','activity-model.js','activity-log.js','training-experience.js','recovery.js','exercise-art-1.js','exercise-art-2.js','exercise-art-3.js','exercise-photos.js','EXERCISE-ART-LICENSE.md','sw.js','manifest.webmanifest','icon.png']);
+const files=new Set(['index.html','performance.js','data-init.js','plan-sync.js','activity-model.js','activity-log.js','training-experience.js','recovery.js','body-composition.js','exercise-art-1.js','exercise-art-2.js','exercise-art-3.js','exercise-photos.js','EXERCISE-ART-LICENSE.md','sw.js','manifest.webmanifest','icon.png']);
 const types={'.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.png':'image/png','.webmanifest':'application/manifest+json','.md':'text/plain; charset=utf-8'};
 const server=http.createServer(async(req,res)=>{try{let p=new URL(req.url,'http://localhost').pathname.slice(1)||'index.html';if(!files.has(p)){res.writeHead(404);res.end();return}let bytes=await fs.readFile(path.join(root,p));res.writeHead(200,{'Content-Type':types[path.extname(p)]||'application/octet-stream'});res.end(bytes)}catch{res.writeHead(500);res.end()}});
 (async()=>{
@@ -150,7 +150,7 @@ const server=http.createServer(async(req,res)=>{try{let p=new URL(req.url,'http:
  {
  const ctx=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'}),page=await ctx.newPage(),errors=[];
  page.on('pageerror',e=>errors.push(String(e)));
- let refreshCount=0,logoutCount=0,requests=[],reads={},failGarmin=false,freshGarmin=false,importCalls=0,planVersions=[],planWrites=0,recoveryRows=[],recoveryWrites=0;
+ let refreshCount=0,logoutCount=0,requests=[],reads={},failGarmin=false,freshGarmin=false,importCalls=0,planVersions=[],planWrites=0,recoveryRows=[],recoveryWrites=0,bodyRows=[],bodyWrites=0;
  let owner='fixture-owner',token=()=> 'fixture.'+Buffer.from(JSON.stringify({exp:Math.floor(Date.now()/1000)+3600})).toString('base64url')+'.fixture';
  let session=()=>({access_token:token(),refresh_token:'fixture-refresh-'+refreshCount,user:{id:owner,email_confirmed_at:'2026-01-01T00:00:00Z'}});
  await ctx.route('https://**/*',async route=>{
@@ -162,6 +162,11 @@ const server=http.createServer(async(req,res)=>{try{let p=new URL(req.url,'http:
   if(p.includes('/functions/v1/benfitness-garmin-import')){importCalls++;return json({ok:false,message:'Fixture upstream unavailable'})}
   if(p.includes('/functions/v1/benfitness-ai-coach')){let b=route.request().postDataJSON();requests.push(b);return json({ok:true,status:'completed'})}
   if(p.includes('/rest/v1/'))reads[p]=(reads[p]||0)+1;
+  if(p.endsWith('/rest/v1/benfitness_body_events')){
+   if(route.request().method()==='POST'){const body=route.request().postDataJSON();bodyWrites++;for(const r of body){assert.equal(r.user_id,owner);if(!bodyRows.some(x=>x.event_id===r.event_id))bodyRows.push(r)}return json([])}
+   if(route.request().method()==='DELETE'){const id=u.searchParams.get('event_id').slice(3);bodyRows=bodyRows.filter(r=>r.event_id!==id);return json([])}
+   assert.equal(u.searchParams.get('user_id'),'eq.'+owner);return json(bodyRows);
+  }
   if(p.endsWith('/rest/v1/benfitness_recovery_events')){
    if(route.request().method()==='POST'){const body=route.request().postDataJSON();recoveryWrites++;for(const r of body){assert.equal(r.user_id,owner);if(!recoveryRows.some(x=>x.event_id===r.event_id))recoveryRows.push(r)}return json([])}
    if(route.request().method()==='DELETE'){const id=u.searchParams.get('event_id').slice(3);recoveryRows=recoveryRows.filter(r=>r.event_id!==id);return json([])}
@@ -280,10 +285,25 @@ const server=http.createServer(async(req,res)=>{try{let p=new URL(req.url,'http:
  await page.getByRole('button',{name:'Herstelhistorie ophalen',exact:true}).click();await page.waitForFunction(()=>!rcBusy);assert.equal(recoveryWrites,1);
  page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Verwijder registratie',exact:true}).last().click();await page.waitForFunction(()=>!rcBusy&&rcRead().length===1);assert.equal(recoveryRows.length,1);
  console.log('PASS recovery check-in, zero vs missing pain, baseline, explicit cloud consent, reload, deletion and no paid AI');
+ await page.getByRole('button',{name:'Vandaag',exact:true}).click();
+ await page.getByRole('button',{name:'Gewicht & voeding bekijken',exact:true}).click();
+ await page.getByRole('button',{name:'+ Gewicht registreren',exact:true}).click();
+ let wd=page.getByRole('dialog',{name:'Gewicht registreren'});await wd.getByLabel('Gemeten gewicht (kg)',{exact:true}).fill('77,5');await wd.getByRole('button',{name:'Lokaal opslaan',exact:true}).click();
+ await page.getByRole('button',{name:'+ Voeding registreren',exact:true}).click();
+ let fd=page.getByRole('dialog',{name:'Voeding registreren'});await fd.getByLabel('Calorieën (kcal)',{exact:true}).fill('2800');await fd.getByLabel('Eiwit (g)',{exact:true}).fill('150');await fd.getByText('Volledig dagtotaal (beide waarden)',{exact:true}).click();await fd.getByRole('button',{name:'Lokaal opslaan',exact:true}).click();
+ await page.getByRole('button',{name:'Nieuwe voedingsfase',exact:true}).click();
+ let pd=page.getByRole('dialog',{name:'Voedingsfase registreren'});await pd.getByLabel('Voedingsfase',{exact:true}).selectOption('bulk');await pd.getByRole('button',{name:'Lokaal opslaan',exact:true}).click();
+ assert.equal(bodyWrites,0);
+ const calc=await page.evaluate(()=>{const d=localDate(),w=boWeightRows(boGet(),[{record_date:d,payload:{weight_kg:78}}],d),week=Array.from({length:21},(_,i)=>({date:dAdd(d,-i),value:77+(i%3)*0.02,source:'Garmin'}));const f=boGet().find(x=>x.event_type==='nutrition');return {dedup:w.length,weight:w.at(-1).value,source:w.at(-1).source,plateau:boWeightStats(week,d).plateau,sparse:boWeightStats(week.slice(0,7),d).plateau,complete:f.payload.complete,n:boNutritionStats(boGet(),d).n,mean:boNutritionStats(boGet(),d).kcal}});
+ assert.deepEqual(calc,{dedup:1,weight:78,source:'Garmin',plateau:true,sparse:null,complete:true,n:1,mean:null});
+ page.once('dialog',d=>d.dismiss());await page.getByRole('button',{name:'Voeding en gewicht synchroniseren',exact:true}).click();assert.equal(bodyWrites,0);
+ page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Voeding en gewicht synchroniseren',exact:true}).click();await page.waitForFunction(()=>!boBusy&&boRead().filter(r=>r.cloud).length===3);assert.equal(bodyWrites,1);assert.equal(bodyRows.length,3);
+ await page.getByRole('button',{name:'Voedingshistorie ophalen',exact:true}).click();await page.waitForFunction(()=>!boBusy);assert.equal(bodyWrites,1);
+ console.log('PASS body manual weight, nutrition completeness, source dedup, plateau coverage, phase and explicit sync');
  await page.getByRole('button',{name:'Profiel',exact:true}).click();
  await page.getByRole('button',{name:'Uitloggen',exact:true}).click();
  await page.waitForFunction(()=>!bfToken);
- assert.equal(await page.evaluate(()=>rcRead().length),0,'logged-out scope must not expose account recovery entries');
+ assert.equal(await page.evaluate(()=>rcRead().length),0,'logged-out scope must not expose account recovery entries');assert.equal(await page.evaluate(()=>boRead().length),0,'logged-out scope must not expose body entries');
  await page.waitForFunction(()=>!bfToken&&!localStorage.getItem(bfRememberKey));
  await page.reload();await page.waitForFunction(()=>!bfBusy);
  assert.equal(await page.evaluate(()=>bfToken),null);
