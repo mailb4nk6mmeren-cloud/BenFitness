@@ -22,7 +22,7 @@ function psRender(){if(!['train','edit','library','data'].includes(tab)&&!(tab==
 async function psRead(){let r=await fetch(bfURL+'/rest/v1/benfitness_plan_versions?select=revision,created_at,payload&order=revision.desc&limit=1',{headers:bfHeaders(bfToken),cache:'no-store',signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error('Schema ophalen mislukt (HTTP '+r.status+').');let a=await r.json();if(!Array.isArray(a)||a.length>1)throw Error('Ongeldig schema-antwoord.');if(!a.length)return null;let x=a[0];if(!Number.isSafeInteger(x.revision)||x.revision<1)throw Error('Ongeldige schemaversie.');return {...x,payload:psValidate(x.payload)}}
 function psApply(p,rev){
  let backup=psSnapshot(),disk=JSON.parse(localStorage.getItem(key)||'null');
- if(disk&&bcCanonical(psSnapshot(disk))!==bcCanonical(backup))throw Error('Schema is in een ander venster gewijzigd. Heropen de app voordat je verdergaat.');
+ if(disk&&bcCanonical(disk)!==bcCanonical(state))throw Error('Schema is in een ander venster gewijzigd. Heropen de app voordat je verdergaat.');
  // Preserve full existing local state, including active and historical workouts.
  let next={...state,...psValidate(p)};
  if(!psWrite({...psPrefs(),backup:{at:new Date().toISOString(),payload:backup}}))throw Error('Geen lokale herstelkopie mogelijk. Schema niet vervangen.');
@@ -41,7 +41,7 @@ async function psSync(choice=null){
   if(!await bcToken()||!psCurrent(gen,owner))return false;
   let previous=psRemote,remote=await psRead();if(!psCurrent(gen,owner))return false;
   psRemote=remote;psKnown=true;
-  let local=psSnapshot(),prefs=psPrefs(),decision=psDecision(local,remote,prefs);
+  let local=psSnapshot(),prefs=psPrefs(),decision=psDecision(local,remote,prefs);let disk=JSON.parse(localStorage.getItem(key)||'null');if(disk&&bcCanonical(psSnapshot(disk))!==bcCanonical(local))throw Error('Schema is in een ander venster gewijzigd. Heropen de app.');
   if(choice==='local'||choice==='cloud'){
    if((previous?.revision??0)!==(remote?.revision??0))throw Error('Cloudversie gewijzigd. Controleer de nieuwe versie en kies opnieuw.');
    if(choice==='cloud'){if(!remote)throw Error('Geen cloudversie beschikbaar.');psApply(remote.payload,remote.revision);return true}
