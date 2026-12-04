@@ -5,7 +5,7 @@ const http=require('node:http');
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const root=path.resolve(__dirname,'..');
-const files=new Set(['index.html','performance.js','exercise-art-1.js','exercise-art-2.js','exercise-art-3.js','exercise-photos.js','EXERCISE-ART-LICENSE.md','sw.js','manifest.webmanifest','icon.png']);
+const files=new Set(['index.html','performance.js','data-init.js','exercise-art-1.js','exercise-art-2.js','exercise-art-3.js','exercise-photos.js','EXERCISE-ART-LICENSE.md','sw.js','manifest.webmanifest','icon.png']);
 const types={'.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.png':'image/png','.webmanifest':'application/manifest+json','.md':'text/plain; charset=utf-8'};
 const server=http.createServer(async(req,res)=>{try{let p=new URL(req.url,'http://localhost').pathname.slice(1)||'index.html';if(!files.has(p)){res.writeHead(404);res.end();return}let bytes=await fs.readFile(path.join(root,p));res.writeHead(200,{'Content-Type':types[path.extname(p)]||'application/octet-stream'});res.end(bytes)}catch{res.writeHead(500);res.end()}});
 (async()=>{
@@ -89,7 +89,7 @@ const server=http.createServer(async(req,res)=>{try{let p=new URL(req.url,'http:
  {
  const ctx=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'}),page=await ctx.newPage(),errors=[];
  page.on('pageerror',e=>errors.push(String(e)));
- let refreshCount=0,logoutCount=0,requests=[];
+ let refreshCount=0,logoutCount=0,requests=[],reads={},failGarmin=false;
  let owner='fixture-owner',token=()=> 'fixture.'+Buffer.from(JSON.stringify({exp:Math.floor(Date.now()/1000)+3600})).toString('base64url')+'.fixture';
  let session=()=>({access_token:token(),refresh_token:'fixture-refresh-'+refreshCount,user:{id:owner,email_confirmed_at:'2026-01-01T00:00:00Z'}});
  await ctx.route('https://**/*',async route=>{
@@ -99,6 +99,11 @@ const server=http.createServer(async(req,res)=>{try{let p=new URL(req.url,'http:
   if(p.endsWith('/auth/v1/token')){if(u.searchParams.get('grant_type')==='refresh_token'){let body=route.request().postDataJSON();assert.equal(body.refresh_token,'fixture-refresh-'+refreshCount);refreshCount++}return json(session())}
   if(p.endsWith('/auth/v1/logout')){logoutCount++;return json({})}
   if(p.includes('/functions/v1/benfitness-ai-coach')){let b=route.request().postDataJSON();requests.push(b);return json({ok:true,status:'completed'})}
+  if(p.includes('/rest/v1/'))reads[p]=(reads[p]||0)+1;
+  if(p.includes('/rest/v1/benfitness_garmin_records')&&failGarmin)return route.fulfill({status:503,headers:{'Access-Control-Allow-Origin':'*'},body:'Unavailable'});
+  if(p.includes('/rest/v1/benfitness_goal_versions'))return json([{id:'fixture-goal',created_at:'2026-12-02T07:00:00Z',profile:{weight:78.2,target_weight:80}}]);
+  if(p.includes('/rest/v1/benfitness_coach_reports'))return json([{id:'fixture-report',kind:'day',status:'completed',started_at:'2026-12-02T07:00:00Z',period_start:'2026-12-02',period_end:'2026-12-02',report:'Fixture report'}]);
+  if(p.includes('/rest/v1/benfitness_coach_settings'))return json([{enabled:false}]);
   if(p.includes('/rest/v1/benfitness_garmin_records'))return json([{record_type:'weight',record_date:'2026-12-02',payload:{measured_at:'2026-12-02T07:00:00Z',weight_kg:78.2,body_fat_pct:18.2,muscle_mass_kg:33.1}}]);
   if(p.includes('/rest/v1/'))return json([]);
   return route.abort()
@@ -109,11 +114,18 @@ const server=http.createServer(async(req,res)=>{try{let p=new URL(req.url,'http:
  await page.getByLabel('Blijf 30 dagen ingelogd op dit vertrouwde apparaat').check();
  await page.getByRole('button',{name:'Inloggen',exact:true}).click();
  await page.waitForFunction(()=>!!bfToken&&!bfBusy);
+ let checkLoaded=async()=>{let x=await page.evaluate(()=>({garmin:bfLoaded,goals:bgLoaded,reports:acLoaded,settings:acSettingsKnown,workouts:bcCloudCount,status:Object.values(bfInitState).map(x=>x.status),target:bgRows[0]?.profile?.target_weight}));assert.deepEqual(x,{garmin:true,goals:true,reports:true,settings:true,workouts:0,status:['ok','ok','ok','ok'],target:80});};
+ await checkLoaded();assert.equal(requests.length,0);
+ const sources=['benfitness_garmin_records','benfitness_workouts','benfitness_goal_versions','benfitness_coach_reports','benfitness_coach_settings'];
+ for(let name of sources)assert.equal(reads['/rest/v1/'+name],1,name+' loaded once after login');
  let saved=await page.evaluate(()=>JSON.parse(localStorage.getItem(bfRememberKey)));
  assert.equal(saved.refresh,'fixture-refresh-0');assert.equal(Object.keys(saved).sort().join(','),'owner,refresh,until');
  assert.equal(await page.evaluate(()=>localStorage.getItem(bfRememberKey).includes('synthetic-password')),false);
  await page.reload();await page.waitForFunction(()=>!!bfToken&&!bfBusy);
  assert.equal(refreshCount,1);assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem(bfRememberKey)).refresh),'fixture-refresh-1');
+ await checkLoaded();for(let name of sources)assert.equal(reads['/rest/v1/'+name],2,name+' loaded once after restore');
+ failGarmin=true;await page.evaluate(()=>bfRefresh());let partial=await page.evaluate(()=>({garmin:bfInitState.garmin.status,other:['workouts','goals','coach'].map(k=>bfInitState[k].status),retained:bfRecords.length}));assert.deepEqual(partial,{garmin:'error',other:['ok','ok','ok'],retained:1});failGarmin=false;await page.evaluate(()=>bfRefresh());await checkLoaded();assert.equal(requests.length,0);
+ console.log('PASS automatic initialization on login and restore, no duplicate reads or paid AI, partial outage and recovery');
  await page.getByRole('button',{name:'Vandaag',exact:true}).click();
  await page.getByText('Gewicht & lichaamssamenstelling',{exact:true}).waitFor();
  assert.ok(await page.getByText('78,2 kg',{exact:true}).count()>=1);
