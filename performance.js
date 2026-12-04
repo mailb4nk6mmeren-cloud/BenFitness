@@ -11,7 +11,7 @@ fxThumb=function(e){
  else{d.classList.add('fx-thumb-missing');d.append(el('span','–'));d.title='Nog geen passende oefenafbeelding';d.setAttribute('aria-label','Afbeelding niet beschikbaar')}
  return d
 };
-function p8NavSection(){if(tab==='today')return 'today';if(['train','edit','library'].includes(tab))return 'train';if(tab==='data'||tab==='profile'||(tab==='history'&&bfPage==='goals'))return 'profile';if(tab==='history'&&bfPage==='coach')return 'coach';return 'progress'}
+function p8NavSection(){if(tab==='today')return 'today';if(['train','edit','library'].includes(tab)||(tab==='history'&&bfPage==='log'))return 'train';if(tab==='data'||tab==='profile'||(tab==='history'&&bfPage==='goals'))return 'profile';if(tab==='history'&&bfPage==='coach')return 'coach';return 'progress'}
 function p8Go(t){if(t==='progress'){bfPage='overview';changeTab('history')}else if(t==='coach'){bfPage='coach';changeTab('history')}else changeTab(t);window.scrollTo(0,0)}
 function p8Navigation(){
  let nav=document.getElementById('nav');nav.replaceChildren();let links=[['today','Vandaag','<path d="M3 10 12 3l9 7v11h-6v-7H9v7H3z"/>'],['train','Training','<path d="M3 9v6m4-9v12m10-12v12m4-9v6M7 12h10"/>'],['progress','Progressie','<path d="M4 20V10m8 10V4m8 16v-7"/>'],['coach','Coach','<path d="M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 3V7a1 1 0 0 1 1-2zM8 10h8m-8 4h5"/>'],['profile','Profiel','<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>']];
@@ -21,7 +21,7 @@ function p8Navigation(){
 const p8OldRender=render,p8OldChangeTab=changeTab;
 render=function(){
  if(tab==='today'||tab==='profile'){app.replaceChildren();document.body.dataset.tab=tab;if(!storageOK)status('Lokale opslag niet beschikbaar. Maak een back-up.');if(tab==='today')p8Today();else p8Profile()}
- else{p8OldRender();if(['train','edit','library'].includes(tab)){let sub=el('div',undefined,'p8-subnav');for(let [t,n] of [['train','Workout'],['edit','Schema'],['library','Oefeningen']])sub.append(btn(n,()=>changeTab(t),t===tab?'active':''));app.prepend(sub)}if(tab==='data')app.prepend(btn('‹ Profiel',()=>p8Go('profile'),'full'))}
+ else{p8OldRender();if(['train','edit','library'].includes(tab)||(tab==='history'&&bfPage==='log')){let sub=el('div',undefined,'p8-subnav');for(let [t,n] of [['train','Workout'],['edit','Schema'],['library','Oefeningen'],['log','Logboek']])sub.append(btn(n,()=>t==='log'?ulOpen():changeTab(t),t===tab||(t==='log'&&tab==='history'&&bfPage==='log')?'active':''));app.prepend(sub)}if(tab==='data')app.prepend(btn('‹ Profiel',()=>p8Go('profile'),'full'))}
  p8Navigation();p8TimerPaint()
 };
 changeTab=function(t){p8OldChangeTab(t);if(['today','profile'].includes(t))p8RefreshVisible()};
@@ -29,7 +29,7 @@ function p8RefreshVisible(){if(!document.hidden&&bfToken&&bcOwner&&storageOK&&!b
 bfRerender=function(){if(['history','today','profile'].includes(tab))render()};
 bgRender=function(){if(tab==='today'||(tab==='history'&&bfPage==='goals'))render()};
 acRender=function(){if(tab==='today'||(tab==='history'&&['coach','overview'].includes(bfPage)))render()};
-bcRerender=function(){if(['today','profile'].includes(tab)||(tab==='history'&&['overview','strength','coach'].includes(bfPage)))render()};
+bcRerender=function(){if(['today','profile'].includes(tab)||(tab==='history'&&['overview','strength','coach','log'].includes(bfPage)))render()};
 function p8Metric(kind,fn,unit,label){let r=bfLast(bfRows(kind),fn);return dTile(label,r?bfFmt(fn(r.payload),unit):'—',r?dateFmt(r.record_date)+(r.record_date===localDate()?' · vandaag':' · laatste meting'):'Niet beschikbaar')}
 function p8LoadToday(){if(!bfToken||bfBusy)return;bgCheck();acCheck();let gen=bfGeneration;setTimeout(()=>{if(gen!==bfGeneration||!bfToken||tab!=='today')return;if(!bgLoaded&&!bgBusy&&!bgError)bgLoad();if(!acLoaded&&!acBusy&&!acError)acLoad(false)},0)}
 
@@ -72,7 +72,7 @@ function p8Today(){
 }
 function p8Profile(){
  app.append(el('h2','Profiel'),bfConnection());let c=dCard('Account & instellingen');c.append(btn('Mijn doelen en doelhistorie',()=>{bfPage='goals';changeTab('history')},'primary full'),btn('AI Coach en automatische analyses',()=>p8Go('coach'),'full'),btn('Back-up & gegevens',()=>changeTab('data'),'full'));app.append(c,bfInitCard(),psCard(),bcCloudCard());
- let a=dCard('Over BenFitness');let link=el('a','Bronvermelding oefenillustraties (CC BY-SA 4.0)');link.href='./EXERCISE-ART-LICENSE.md';link.target='_blank';link.rel='noopener';a.append(el('p','Versie 8.1.1 · Data & Reliability. Schema en bibliotheek worden na de eerste keuze gesynchroniseerd. Onafgeronde trainingen zijn nog lokaal.','d-sub'),link);app.append(a)
+ let a=dCard('Over BenFitness');let link=el('a','Bronvermelding oefenillustraties (CC BY-SA 4.0)');link.href='./EXERCISE-ART-LICENSE.md';link.target='_blank';link.rel='noopener';a.append(el('p','Versie 8.1.2 · Data & Reliability. Schema en bibliotheek worden na de eerste keuze gesynchroniseerd. Onafgeronde trainingen zijn nog lokaal.','d-sub'),link);app.append(a)
 }
 /* Local wall-clock timer. No background notification or medical claims. */
 const p8TimerKey='benfitness-rest-timer-v1';
