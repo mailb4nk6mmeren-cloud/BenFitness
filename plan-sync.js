@@ -58,7 +58,7 @@ async function psSync(choice=null){
   else psError='Lokaal en cloud verschillen. Kies bewust welke versie je wilt gebruiken.';
   return false
  }catch(e){if(psCurrent(gen,owner))psError=String(e.message||'Schemasync mislukt').slice(0,250);return false}
- finally{if(psCurrent(gen,owner)){psBusy=false;psRender();if(psPending){psPending=false;psSchedule()}}}
+ finally{if(psCurrent(gen,owner)){psBusy=false;if(!bfInitRun)bfInitState.plan={status:psError?'error':psKnown?'ok':'error',at:psError?bfInitState.plan?.at||null:new Date().toISOString(),error:psError};psRender();if(psPending){psPending=false;psSchedule()}}}
 }
 function psSchedule(){
  clearTimeout(psTimer);if(!bfToken||!bcOwner||!storageOK||!psPrefs().enabled)return;
