@@ -117,6 +117,11 @@ const server=http.createServer(async(req,res)=>{try{let p=new URL(req.url,'http:
  await page.getByRole('button',{name:'Vandaag',exact:true}).click();
  await page.getByText('Gewicht & lichaamssamenstelling',{exact:true}).waitFor();
  assert.ok(await page.getByText('78,2 kg',{exact:true}).count()>=1);
+ await page.evaluate(()=>{let report='## Jouw coachadvies\nKorte kern.\n\n## Training & progressie\nEen oefening.\n\n## Gezondheid & herstel\nEen meting.\n\n## Gewicht & voeding\nEen trend.\n\n## Jouw acties\n- Eerste actie\n- Tweede actie\n\n## Technische verdieping\n<script>throw Error("unsafe")</script>';acReports=[{kind:'day',status:'completed',started_at:new Date().toISOString(),period_end:localDate(),period_start:localDate(),report}];acLoaded=true;render()});
+ await page.getByText('Korte kern.',{exact:true}).waitFor();assert.equal(await page.locator('.ac-action-box li').count(),2);
+ let tech=page.locator('.ac-topic').filter({has:page.getByText('Technische verdieping',{exact:true})});assert.equal(await tech.evaluate(x=>x.open),false);await tech.locator('summary').click();assert.equal(await tech.evaluate(x=>x.open),true);assert.equal(await tech.locator('script').count(),0);
+ await page.evaluate(()=>{acReports[0].report='Oude rapportage.\n\nLange tekst.';render()});await page.getByText('Volledige analyse lezen',{exact:true}).waitFor();
+ console.log('PASS structured coach cards, collapsed details, safe text and legacy report fallback');
  const pair=await page.evaluate(()=>[JSON.parse(acRequestBody('day')),JSON.parse(acRequestBody('day'))]);
  assert.notEqual(pair[0].request_id,pair[1].request_id);assert.equal(pair[0].plan.length,7);
  await page.getByRole('button',{name:'Profiel',exact:true}).click();
