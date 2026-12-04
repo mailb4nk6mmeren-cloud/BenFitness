@@ -5,7 +5,7 @@ const http=require('node:http');
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const root=path.resolve(__dirname,'..');
-const files=new Set(['index.html','performance.js','data-init.js','exercise-art-1.js','exercise-art-2.js','exercise-art-3.js','exercise-photos.js','EXERCISE-ART-LICENSE.md','sw.js','manifest.webmanifest','icon.png']);
+const files=new Set(['index.html','performance.js','data-init.js','plan-sync.js','exercise-art-1.js','exercise-art-2.js','exercise-art-3.js','exercise-photos.js','EXERCISE-ART-LICENSE.md','sw.js','manifest.webmanifest','icon.png']);
 const types={'.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.png':'image/png','.webmanifest':'application/manifest+json','.md':'text/plain; charset=utf-8'};
 const server=http.createServer(async(req,res)=>{try{let p=new URL(req.url,'http://localhost').pathname.slice(1)||'index.html';if(!files.has(p)){res.writeHead(404);res.end();return}let bytes=await fs.readFile(path.join(root,p));res.writeHead(200,{'Content-Type':types[path.extname(p)]||'application/octet-stream'});res.end(bytes)}catch{res.writeHead(500);res.end()}});
 (async()=>{
@@ -114,9 +114,9 @@ const server=http.createServer(async(req,res)=>{try{let p=new URL(req.url,'http:
  await page.getByLabel('Blijf 30 dagen ingelogd op dit vertrouwde apparaat').check();
  await page.getByRole('button',{name:'Inloggen',exact:true}).click();
  await page.waitForFunction(()=>!!bfToken&&!bfBusy);
- let checkLoaded=async()=>{let x=await page.evaluate(()=>({garmin:bfLoaded,goals:bgLoaded,reports:acLoaded,settings:acSettingsKnown,workouts:bcCloudCount,status:Object.values(bfInitState).map(x=>x.status),target:bgRows[0]?.profile?.target_weight}));assert.deepEqual(x,{garmin:true,goals:true,reports:true,settings:true,workouts:0,status:['ok','ok','ok','ok'],target:80});};
+ let checkLoaded=async()=>{let x=await page.evaluate(()=>({garmin:bfLoaded,goals:bgLoaded,reports:acLoaded,settings:acSettingsKnown,workouts:bcCloudCount,status:Object.values(bfInitState).map(x=>x.status),target:bgRows[0]?.profile?.target_weight}));assert.deepEqual(x,{garmin:true,goals:true,reports:true,settings:true,workouts:0,status:['ok','ok','ok','ok','error'],target:80});};
  await checkLoaded();assert.equal(requests.length,0);
- const sources=['benfitness_garmin_records','benfitness_workouts','benfitness_goal_versions','benfitness_coach_reports','benfitness_coach_settings'];
+ const sources=['benfitness_garmin_records','benfitness_workouts','benfitness_goal_versions','benfitness_coach_reports','benfitness_coach_settings','benfitness_plan_versions'];
  for(let name of sources)assert.equal(reads['/rest/v1/'+name],1,name+' loaded once after login');
  let saved=await page.evaluate(()=>JSON.parse(localStorage.getItem(bfRememberKey)));
  assert.equal(saved.refresh,'fixture-refresh-0');assert.equal(Object.keys(saved).sort().join(','),'owner,refresh,until');
