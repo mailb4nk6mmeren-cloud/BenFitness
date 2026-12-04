@@ -5,7 +5,7 @@ const http=require('node:http');
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const root=path.resolve(__dirname,'..');
-const files=new Set(['index.html','performance.js','data-init.js','plan-sync.js','activity-model.js','activity-log.js','training-experience.js','recovery.js','body-composition.js','exercise-art-1.js','exercise-art-2.js','exercise-art-3.js','exercise-photos.js','EXERCISE-ART-LICENSE.md','sw.js','manifest.webmanifest','icon.png']);
+const files=new Set(['index.html','performance.js','data-init.js','plan-sync.js','activity-model.js','activity-log.js','training-experience.js','recovery.js','body-composition.js','personal-coach.js','exercise-art-1.js','exercise-art-2.js','exercise-art-3.js','exercise-photos.js','EXERCISE-ART-LICENSE.md','sw.js','manifest.webmanifest','icon.png']);
 const types={'.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.png':'image/png','.webmanifest':'application/manifest+json','.md':'text/plain; charset=utf-8'};
 const server=http.createServer(async(req,res)=>{try{let p=new URL(req.url,'http://localhost').pathname.slice(1)||'index.html';if(!files.has(p)){res.writeHead(404);res.end();return}let bytes=await fs.readFile(path.join(root,p));res.writeHead(200,{'Content-Type':types[path.extname(p)]||'application/octet-stream'});res.end(bytes)}catch{res.writeHead(500);res.end()}});
 (async()=>{
@@ -150,7 +150,7 @@ const server=http.createServer(async(req,res)=>{try{let p=new URL(req.url,'http:
  {
  const ctx=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'}),page=await ctx.newPage(),errors=[];
  page.on('pageerror',e=>errors.push(String(e)));
- let refreshCount=0,logoutCount=0,requests=[],reads={},failGarmin=false,freshGarmin=false,importCalls=0,planVersions=[],planWrites=0,recoveryRows=[],recoveryWrites=0,bodyRows=[],bodyWrites=0;
+ let refreshCount=0,logoutCount=0,requests=[],reads={},failGarmin=false,freshGarmin=false,importCalls=0,planVersions=[],planWrites=0,recoveryRows=[],recoveryWrites=0,bodyRows=[],bodyWrites=0,chatRows=[],memoryRows=[],chatCalls=0,usageReads=0;
  let owner='fixture-owner',token=()=> 'fixture.'+Buffer.from(JSON.stringify({exp:Math.floor(Date.now()/1000)+3600})).toString('base64url')+'.fixture';
  let session=()=>({access_token:token(),refresh_token:'fixture-refresh-'+refreshCount,user:{id:owner,email_confirmed_at:'2026-01-01T00:00:00Z'}});
  await ctx.route('https://**/*',async route=>{
@@ -160,7 +160,14 @@ const server=http.createServer(async(req,res)=>{try{let p=new URL(req.url,'http:
   if(p.endsWith('/auth/v1/token')){if(u.searchParams.get('grant_type')==='refresh_token'){let body=route.request().postDataJSON();assert.equal(body.refresh_token,'fixture-refresh-'+refreshCount);refreshCount++}return json(session())}
   if(p.endsWith('/auth/v1/logout')){logoutCount++;return json({})}
   if(p.includes('/functions/v1/benfitness-garmin-import')){importCalls++;return json({ok:false,message:'Fixture upstream unavailable'})}
-  if(p.includes('/functions/v1/benfitness-ai-coach')){let b=route.request().postDataJSON();requests.push(b);return json({ok:true,status:'completed'})}
+  if(p.includes('/functions/v1/benfitness-ai-coach')){
+   let b=route.request().postDataJSON();
+   if(b.action==='usage'){usageReads++;return json({ok:true,usage:{used:requests.length,limit:100,month:'2026-12'}})}
+   if(b.action==='clear_chat'){assert.equal(b.consent,true);chatRows=[];return json({ok:true})}
+   requests.push(b);
+   if(b.action==='chat'){assert.equal(b.consent,true);assert.match(b.request_id,/^[0-9a-f-]{36}$/);chatCalls++;chatRows.unshift({id:b.request_id,question:b.question,report:'Fixture coachantwoord <script>throw Error("unsafe chat")</script>',status:'completed',started_at:new Date().toISOString()})}
+   return json({ok:true,status:'completed'})
+  }
   if(p.includes('/rest/v1/'))reads[p]=(reads[p]||0)+1;
   if(p.endsWith('/rest/v1/benfitness_body_events')){
    if(route.request().method()==='POST'){const body=route.request().postDataJSON();bodyWrites++;for(const r of body){assert.equal(r.user_id,owner);if(!bodyRows.some(x=>x.event_id===r.event_id))bodyRows.push(r)}return json([])}
@@ -176,6 +183,14 @@ const server=http.createServer(async(req,res)=>{try{let p=new URL(req.url,'http:
   if(p.endsWith('/rest/v1/benfitness_plan_versions'))return json(planVersions.slice(-1));
   if(p.endsWith('/rest/v1/rpc/benfitness_save_plan')){let b=route.request().postDataJSON(),last=planVersions.at(-1),rev=last?.revision||0;if(b.p_expected!==rev)return json({status:'conflict',revision:rev});if(last&&JSON.stringify(last.payload)===JSON.stringify(b.p_payload))return json({status:'same',revision:rev});planWrites++;planVersions.push({revision:rev+1,payload:b.p_payload,created_at:new Date().toISOString()});return json({status:'saved',revision:rev+1})}
   if(p.includes('/rest/v1/benfitness_goal_versions'))return json([{id:'fixture-goal',created_at:'2026-12-02T07:00:00Z',profile:{weight:78.2,target_weight:80}}]);
+  if(p.endsWith('/rest/v1/benfitness_coach_memory')){
+   const method=route.request().method();
+   if(method==='POST'){let b=route.request().postDataJSON();assert.equal(b.user_id,owner);memoryRows.unshift({...b,id:'fixture-memory-'+memoryRows.length,state:'open',outcome:'',updated_at:new Date().toISOString()});return json([])}
+   if(method==='PATCH'){let id=u.searchParams.get('id').slice(3),b=route.request().postDataJSON();memoryRows=memoryRows.map(x=>x.id===id?{...x,...b}:x);return json([])}
+   if(method==='DELETE'){let id=u.searchParams.get('id').slice(3);memoryRows=memoryRows.filter(x=>x.id!==id);return json([])}
+   assert.equal(u.searchParams.get('user_id'),'eq.'+owner);return json(memoryRows)
+  }
+  if(p.endsWith('/rest/v1/benfitness_coach_reports')&&u.searchParams.get('kind')==='eq.chat')return json(chatRows);
   if(p.includes('/rest/v1/benfitness_coach_reports'))return json([{id:'fixture-report',kind:'day',status:'completed',started_at:'2026-12-02T07:00:00Z',period_start:'2026-12-02',period_end:'2026-12-02',report:'Fixture report'}]);
   if(p.includes('/rest/v1/benfitness_coach_settings'))return json([{enabled:false}]);
   if(p.includes('/rest/v1/benfitness_garmin_records'))return json([{record_type:'weight',record_date:'2026-12-02',synced_at:new Date(Date.now()-(freshGarmin?0:4*3600000)).toISOString(),payload:{measured_at:'2026-12-02T07:00:00Z',weight_kg:78.2,body_fat_pct:18.2,muscle_mass_kg:33.1}}]);
@@ -300,6 +315,27 @@ const server=http.createServer(async(req,res)=>{try{let p=new URL(req.url,'http:
  page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Voeding en gewicht synchroniseren',exact:true}).click();await page.waitForFunction(()=>!boBusy&&boRead().filter(r=>r.cloud).length===3);assert.equal(bodyWrites,1);assert.equal(bodyRows.length,3);
  await page.getByRole('button',{name:'Voedingshistorie ophalen',exact:true}).click();await page.waitForFunction(()=>!boBusy);assert.equal(bodyWrites,1);
  console.log('PASS body manual weight, nutrition completeness, source dedup, plateau coverage, phase and explicit sync');
+ await page.getByRole('button',{name:'Vandaag',exact:true}).click();
+ await page.getByRole('button',{name:'Vraag je coach',exact:true}).click();
+ let pc=page.getByRole('dialog',{name:'Persoonlijke coachchat'});
+ await pc.getByText('Nog geen vragen opgeslagen.',{exact:true}).waitFor();
+ assert.equal(chatCalls,0);assert.equal(requests.length,2);assert.equal(usageReads,1);
+ await pc.getByLabel('Jouw vraag',{exact:true}).fill('Hoe beoordeel je mijn training?');
+ page.once('dialog',d=>d.dismiss());await pc.getByRole('button',{name:'Vraag aan coach',exact:true}).click();assert.equal(chatCalls,0);
+ page.once('dialog',d=>d.accept());await pc.getByRole('button',{name:'Vraag aan coach',exact:true}).click();
+ await pc.getByText('Antwoord opgeslagen.',{exact:true}).waitFor();assert.equal(chatCalls,1);assert.equal(requests.length,3);assert.equal(await pc.locator('script').count(),0);
+ await pc.getByRole('button',{name:'+ Advies vastleggen',exact:true}).click();
+ const md=page.getByRole('dialog',{name:'Advies vastleggen'});await md.getByLabel('Tekst',{exact:true}).fill('Volg progressie van een oefening');page.once('dialog',d=>d.accept());await md.getByRole('button',{name:'Opslaan',exact:true}).click();
+ await pc.getByText('Coachgeheugen opgeslagen.',{exact:true}).waitFor();assert.equal(memoryRows.length,1);assert.equal(chatCalls,1);
+ await pc.getByRole('button',{name:'Advies opvolgen',exact:true}).click();
+ const follow=page.getByRole('dialog',{name:'Advies opvolgen'});await follow.getByLabel('Status',{exact:true}).selectOption('done');await follow.getByLabel('Resultaat / terugkoppeling',{exact:true}).fill('Uitgevoerd');page.once('dialog',d=>d.accept());await follow.getByRole('button',{name:'Opslaan',exact:true}).click();
+ await pc.getByText('Terugkoppeling: Uitgevoerd',{exact:true}).waitFor();assert.equal(memoryRows[0].state,'done');assert.equal(chatCalls,1);
+ await pc.getByRole('button',{name:'Sluiten',exact:true}).click();
+ await page.getByRole('button',{name:'Vraag je coach',exact:true}).click();await pc.getByText('Terugkoppeling: Uitgevoerd',{exact:true}).waitFor();assert.equal(chatCalls,1);
+ page.once('dialog',d=>d.accept());await pc.getByRole('button',{name:'Wis chatinhoud',exact:true}).click();await pc.getByText('Chatinhoud gewist.',{exact:true}).waitFor();assert.equal(chatRows.length,0);assert.equal(requests.length,3);
+ page.once('dialog',d=>d.accept());await pc.getByRole('button',{name:'Verwijder geheugenitem',exact:true}).click();await pc.getByText('Geheugenitem verwijderd.',{exact:true}).waitFor();assert.equal(memoryRows.length,0);
+ await pc.getByRole('button',{name:'Sluiten',exact:true}).click();
+ console.log('PASS coach chat consent, no automatic paid calls, persistent memory, action follow-up, text safety and chat deletion');
  await page.getByRole('button',{name:'Profiel',exact:true}).click();
  await page.getByRole('button',{name:'Uitloggen',exact:true}).click();
  await page.waitForFunction(()=>!bfToken);
@@ -308,7 +344,7 @@ const server=http.createServer(async(req,res)=>{try{let p=new URL(req.url,'http:
  await page.reload();await page.waitForFunction(()=>!bfBusy);
  assert.equal(await page.evaluate(()=>bfToken),null);
  assert.equal(refreshCount,2);
- assert.equal(requests.length,2,'Recovery must not start paid requests');
+ assert.equal(requests.length,3,'Only explicitly confirmed reports and chat should start paid requests');
  assert.deepEqual(errors,[]);
  console.log('PASS trusted device restore, rotation, logout, weight display and unique manual requests');
  await ctx.close();
