@@ -153,6 +153,22 @@ const server=http.createServer(async(req,res)=>{try{let p=new URL(req.url,'http:
  let tech=page.locator('.ac-topic').filter({has:page.getByText('Technische verdieping',{exact:true})});assert.equal(await tech.evaluate(x=>x.open),false);await tech.locator('summary').click();assert.equal(await tech.evaluate(x=>x.open),true);assert.equal(await tech.locator('script').count(),0);
  await page.evaluate(()=>{acReports[0].report='Oude rapportage.\n\nLange tekst.';render()});await page.getByText('Volledige analyse lezen',{exact:true}).waitFor();
  console.log('PASS structured coach cards, collapsed details, safe text and legacy report fallback');
+ await page.evaluate(()=>{
+  let d='2026-12-02',k=d+'|2';state.logs[k]={date:d,day:2,name:'Fixture kracht',type:'strength',finished:true,pain:'',nextPain:'',note:'',ex:[{id:'bench',name:'Bench',rows:[{kg:'80',reps:'8',rir:'2',done:true}]}]};
+  bfRecords.push({record_type:'activity',record_date:d,external_id:'fixture-strength',payload:{activityType:{typeKey:'strength_training'},activityName:'Garmin kracht',duration:3600,averageHR:125,maxHR:160,calories:300}}, {record_type:'activity',record_date:d,external_id:'fixture-run',payload:{activityType:{typeKey:'running'},activityName:'Fixture hardlopen',duration:1800,distance:5000,averageHR:150,calories:350,hrTimeInZone_3:600}});
+  render();
+ });
+ await page.getByRole('button',{name:'Training',exact:true}).click();
+ await page.getByRole('button',{name:'Logboek',exact:true}).click();
+ await page.getByText('Fixture kracht',{exact:true}).waitFor();await page.getByText('Fixture hardlopen',{exact:true}).waitFor();
+ assert.equal(await page.locator('.ul-card').count(),2);assert.equal(await page.getByText('BenFitness + Garmin · waarschijnlijke koppeling',{exact:true}).count(),1);
+ assert.equal(await page.getByText('Zone 3: 10 min',{exact:true}).count(),1);
+ await page.evaluate(()=>{let r=bfRecords.find(x=>x.external_id==='fixture-strength');bfRecords.push({...r,external_id:'fixture-second-strength'});render()});
+ assert.equal(await page.locator('.ul-card').count(),3);assert.equal(await page.getByText('Mogelijke overlap met een andere training op deze datum. Niet automatisch samengevoegd.',{exact:true}).count(),3);
+ await page.evaluate(()=>{let w=workoutExport().workouts.find(x=>x.name==='Fixture kracht');let test=ulReconcile([{...w,type:'cardio',activity:'Hardlopen',duration:'30',distance:'5'}],bfRecords.filter(r=>r.external_id==='fixture-run'));if(test.length!==1||test[0].match!=='probable')throw Error('cardio reconciliation');let bad=ulReconcile([{...w,type:'cardio',activity:'Hardlopen',duration:'90',distance:'5'}],bfRecords.filter(r=>r.external_id==='fixture-run'));if(bad.length!==2||!bad.every(x=>x.possible_overlap))throw Error('cardio conflict');delete state.logs['2026-12-02|2'];bfRecords=bfRecords.filter(r=>!String(r.external_id).startsWith('fixture-'));render()});
+ await page.getByRole('button',{name:'Vandaag',exact:true}).click();
+ console.log('PASS unified log: paired strength, automatic cardio, zone display, ambiguity and no duplicate merges');
+
  const pair=await page.evaluate(()=>[JSON.parse(acRequestBody('day')),JSON.parse(acRequestBody('day'))]);
  assert.notEqual(pair[0].request_id,pair[1].request_id);assert.equal(pair[0].plan.length,7);
  await page.getByRole('button',{name:'Profiel',exact:true}).click();
