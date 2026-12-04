@@ -30,7 +30,41 @@ bfRerender=function(){if(['history','today','profile'].includes(tab))render()};
 bgRender=function(){if(tab==='today'||(tab==='history'&&bfPage==='goals'))render()};
 acRender=function(){if(tab==='today'||(tab==='history'&&['coach','overview'].includes(bfPage)))render()};
 bcRerender=function(){if(['today','profile'].includes(tab)||(tab==='history'&&['overview','strength','coach','log'].includes(bfPage)))render()};
-function p8Metric(kind,fn,unit,label){let r=bfLast(bfRows(kind),fn);return dTile(label,r?bfFmt(fn(r.payload),unit):'—',r?dateFmt(r.record_date)+(r.record_date===localDate()?' · vandaag':' · laatste meting'):'Niet beschikbaar')}
+/* Freshness refers to actual measurement, never to the cloud import time. */
+function p8MeasurementLabel(record,today=localDate()){
+ if(!record||!/^\d{4}-\d{2}-\d{2}$/.test(String(record.record_date||'')))return 'Meetdatum onbekend';
+ const d=record.record_date;
+ return dateFmt(d)+(d===today?' · vandaag':d<today?' · oudere meting':' · meetdatum controleren');
+}
+function p8BatterySample(payload){
+ const desc=Array.isArray(payload?.bodyBatteryValueDescriptorDTOList)?payload.bodyBatteryValueDescriptorDTOList:[];
+ const index=key=>{let d=desc.find(x=>String(x?.bodyBatteryValueDescriptorKey??x?.key??x?.name??'').toLowerCase()===key);return d?.bodyBatteryValueDescriptorIndex??d?.index};
+ const vi=index('bodybatterylevel'),ti=index('timestamp');
+ if(!Number.isInteger(vi)||vi<0||!Array.isArray(payload?.bodyBatteryValuesArray))return null;
+ let best=null,undated=null;
+ for(const row of payload.bodyBatteryValuesArray){
+  if(!Array.isArray(row))continue;
+  const value=bfNumber(row[vi]);if(value===null||value<0||value>100)continue;
+  const raw=Number.isInteger(ti)&&ti>=0?row[ti]:null;
+  let time=null;if(typeof raw==='number'&&Number.isFinite(raw)){let n=raw>=1e12?raw:raw>=1e9?raw*1000:NaN;if(Number.isFinite(n))time=n}
+  else if(typeof raw==='string'&&/^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw)){let n=Date.parse(raw);if(Number.isFinite(n))time=n}
+  if(time!==null&&(time<946684800000||time>Date.now()+300000))continue;
+  if(time!==null){if(!best||time>best.time)best={value,time}}else undated={value,time:null};
+ }
+ return best||undated;
+}
+function p8BatteryTile(){
+ const rows=bfRows('body_battery').map(r=>({r,s:p8BatterySample(r.payload)})).filter(x=>x.s);
+ rows.sort((a,b)=>a.r.record_date.localeCompare(b.r.record_date)||(a.s.time??0)-(b.s.time??0));
+ const hit=rows.at(-1);
+ if(!hit)return dTile('Body Battery · laatst','—','Geen geldige energiemeting');
+ const {r,s}=hit;
+ let label=s.time!==null?new Date(s.time).toLocaleString('nl-NL',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}) : dateFmt(r.record_date)+' · meettijd onbekend';
+ if(s.time===null||Date.now()-s.time>3*3600000||r.record_date!==localDate())label+=' · mogelijk verouderd';
+ return dTile('Body Battery · laatst',bfFmt(s.value,'/100'),label);
+}
+function p8Metric(kind,fn,unit,label){let r=bfLast(bfRows(kind),fn);return dTile(label,r?bfFmt(fn(r.payload),unit):'—',r?p8MeasurementLabel(r):'Niet beschikbaar')}
+
 function p8LoadToday(){if(!bfToken||bfBusy)return;bgCheck();acCheck();let gen=bfGeneration;setTimeout(()=>{if(gen!==bfGeneration||!bfToken||tab!=='today')return;if(!bgLoaded&&!bgBusy&&!bgError)bgLoad();if(!acLoaded&&!acBusy&&!acError)acLoad(false)},0)}
 
 function p8WeighIns(){return [...new Map(bfRows('weight').filter(r=>bfNumber(r.payload?.weight_kg)!==null&&r.payload.weight_kg>=20&&r.payload.weight_kg<=350).sort((a,b)=>a.record_date.localeCompare(b.record_date)||String(a.payload.measured_at).localeCompare(String(b.payload.measured_at))).map(r=>[r.record_date,r])).values()]}
@@ -57,11 +91,11 @@ function p8Today(){
  let hrv=bfLast(bfRows('hrv'),bfHrv),sleep=bfLast(bfRows('sleep'),bfSleep),score=sleep?bfScore(sleep.payload):null;
  let older=hrv?bfRows('hrv').filter(r=>r.record_date<hrv.record_date&&r.record_date>=dAdd(hrv.record_date,-7)):[],baseline=bfMean(older.map(r=>bfHrv(r.payload))),n=older.filter(r=>bfHrv(r.payload)!==null).length;
  let profile=bgRows[0],goal=profile?.profile,w=goal?.weight==null?null:Number(goal.weight),target=goal?.target_weight==null?null:Number(goal.target_weight);
- let sleepTile=dTile('Slaap',sleep?bfFmt(bfSleep(sleep.payload),'u'):'—',sleep?dateFmt(sleep.record_date)+(score!==null?' · score '+bfFmt(score):''):'Niet beschikbaar');
- let hrvTile=dTile('HRV nacht',hrv?bfFmt(bfHrv(hrv.payload),'ms'):'—',hrv?dateFmt(hrv.record_date)+(n>=3&&baseline!==null?' · vorige 7d '+bfFmt(baseline,'ms'):' · geen betrouwbare vergelijking'):'Niet beschikbaar');
+ let sleepTile=dTile('Slaap',sleep?bfFmt(bfSleep(sleep.payload),'u'):'—',sleep?p8MeasurementLabel(sleep)+(score!==null?' · score '+bfFmt(score):''):'Niet beschikbaar');
+ let hrvTile=dTile('HRV nacht',hrv?bfFmt(bfHrv(hrv.payload),'ms'):'—',hrv?p8MeasurementLabel(hrv)+(n>=3&&baseline!==null?' · vorige 7d '+bfFmt(baseline,'ms'):' · geen betrouwbare vergelijking'):'Niet beschikbaar');
  let weigh=p8WeighIns().at(-1);let weightTile=dTile('Laatste gewicht',bfFmt(weigh?weigh.payload.weight_kg:w,'kg'),weigh?'Garmin · '+dateFmt(weigh.record_date)+(target!==null?' · doel '+bfFmt(target,'kg'):''):profile&&w!==null?'Handmatige invoer · '+dateFmt(profile.created_at.slice(0,10))+(target!==null?' · doel '+bfFmt(target,'kg'):''):'Nog geen meting');
- h.append(dGrid(sleepTile,hrvTile,p8Metric('body_battery',bfBattery,'/100','Body Battery · laatst'),weightTile));
- let daily=bfRows('daily_health').at(-1);if(daily){let x=daily.payload||{},rest=bfNumber(x.restingHeartRate??x.heartRate?.restingValue),stress=bfNumber(x.averageStressLevel??x.stress?.avgLevel);h.append(dGrid(dTile('Rusthartslag',bfFmt(rest,'bpm'),dateFmt(daily.record_date)),dTile('Stress',bfFmt(stress),dateFmt(daily.record_date))))}else h.append(el('small','Rusthartslag en dagelijkse stress ontbreken momenteel in de Garmin-import.'));
+ h.append(dGrid(sleepTile,hrvTile,p8BatteryTile(),weightTile));
+ let daily=bfRows('daily_health').at(-1);if(daily){let x=daily.payload||{},rest=bfNumber(x.restingHeartRate??x.heartRate?.restingValue),stress=bfNumber(x.averageStressLevel??x.stress?.avgLevel);h.append(dGrid(dTile('Rusthartslag',bfFmt(rest,'bpm'),p8MeasurementLabel(daily)),dTile('Stress',bfFmt(stress),p8MeasurementLabel(daily))))}else h.append(el('small','Rusthartslag en dagelijkse stress ontbreken momenteel in de Garmin-import.'));
  h.append(btn('Bekijk herstel & conditie',()=>{bfPage='recovery';changeTab('history')},'full'));app.append(h,p8WeightCard(target));
  let a=dCard('Advies van je coach'),latest=acLatestDay();
  if(latest)a.append(acReportView(latest,true));else a.append(el('p',acBusy?'Rapporten laden…':'Nog geen dagrapport beschikbaar.','d-sub'));
@@ -72,7 +106,7 @@ function p8Today(){
 }
 function p8Profile(){
  app.append(el('h2','Profiel'),bfConnection());let c=dCard('Account & instellingen');c.append(btn('Mijn doelen en doelhistorie',()=>{bfPage='goals';changeTab('history')},'primary full'),btn('AI Coach en automatische analyses',()=>p8Go('coach'),'full'),btn('Back-up & gegevens',()=>changeTab('data'),'full'));app.append(c,bfInitCard(),psCard(),bcCloudCard());
- let a=dCard('Over BenFitness');let link=el('a','Bronvermelding oefenillustraties (CC BY-SA 4.0)');link.href='./EXERCISE-ART-LICENSE.md';link.target='_blank';link.rel='noopener';a.append(el('p','Versie 8.1.2 · Data & Reliability. Schema en bibliotheek worden na de eerste keuze gesynchroniseerd. Onafgeronde trainingen zijn nog lokaal.','d-sub'),link);app.append(a)
+ let a=dCard('Over BenFitness');let link=el('a','Bronvermelding oefenillustraties (CC BY-SA 4.0)');link.href='./EXERCISE-ART-LICENSE.md';link.target='_blank';link.rel='noopener';a.append(el('p','Versie 8.1.3 · Data & Reliability. Schema en bibliotheek worden na de eerste keuze gesynchroniseerd. Onafgeronde trainingen zijn nog lokaal.','d-sub'),link);app.append(a)
 }
 /* Local wall-clock timer. No background notification or medical claims. */
 const p8TimerKey='benfitness-rest-timer-v1';
