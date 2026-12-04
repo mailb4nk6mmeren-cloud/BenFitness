@@ -56,6 +56,18 @@ const server=http.createServer(async(req,res)=>{try{let p=new URL(req.url,'http:
   assert.ok(await page.getByText('55 ms',{exact:true}).isVisible());
   assert.ok(await page.getByText('8 u',{exact:true}).isVisible());
   assert.ok(await page.getByText('Rusthartslag en dagelijkse stress ontbreken momenteel in de Garmin-import.',{exact:true}).isVisible());
+  const freshness=await page.evaluate(()=>{
+    let now=Date.now(),desc=[{bodyBatteryValueDescriptorKey:'timestamp',bodyBatteryValueDescriptorIndex:0},{bodyBatteryValueDescriptorKey:'bodyBatteryLevel',bodyBatteryValueDescriptorIndex:1},{bodyBatteryValueDescriptorKey:'charged',bodyBatteryValueDescriptorIndex:2}];
+    const sample=p8BatterySample({bodyBatteryValueDescriptorDTOList:desc,bodyBatteryValuesArray:[[now-60000,42,99],[now-3600000,81,15],[now,null,50],[now+3600000,100,10]]});
+    const invalid=bfBattery({bodyBatteryValueDescriptorDTOList:[{bodyBatteryValueDescriptorKey:'charged',bodyBatteryValueDescriptorIndex:0}],bodyBatteryValuesArray:[[90]]});
+    bfLoaded=true;bfRecords.push({record_type:'body_battery',record_date:dAdd(localDate(),-1),synced_at:new Date(now-4*3600000).toISOString(),payload:{bodyBatteryValueDescriptorDTOList:desc,bodyBatteryValuesArray:[[now-86400000,42,99]]}});render();
+    return {value:sample?.value,delta:now-sample?.time,invalid,old:p8MeasurementLabel({record_date:dAdd(localDate(),-1)}),today:p8MeasurementLabel({record_date:localDate()})};
+  });
+  assert.equal(freshness.value,42);assert.equal(freshness.delta,60000);assert.equal(freshness.invalid,null);
+  assert.match(freshness.old,/oudere meting/);assert.match(freshness.today,/vandaag/);
+  assert.ok(await page.getByText('Garmin-import mogelijk verouderd.',{exact:false}).isVisible());
+  assert.ok(await page.getByText('mogelijk verouderd',{exact:false}).count()>=2);
+  assert.ok(await page.getByText('42 /100',{exact:true}).isVisible());
   const over=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2);assert.equal(over,false,'Horizontal overflow');
   const sync=await page.evaluate(async()=>{
     let oldRead=bcReadCloud,oldOwner=bcOwner,oldToken=bfToken,oldLogs=state.logs;
