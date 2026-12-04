@@ -68,13 +68,11 @@ function p8Today(){
  if(acError)a.append(el('p',acError,'empty'));if(acLoaded){let fresh=btn(acBusy?'Analyse wordt gemaakt…':'Nieuwe daganalyse aanvragen',()=>{acKind='day';acGenerate()},'primary full');fresh.disabled=acBusy||bcRunning;a.append(fresh,el('small','Iedere nieuwe analyse is een betaalde API-aanroep; vorige rapporten blijven behouden.'))}a.append(btn('Lees volledige analyse & archief',()=>p8Go('coach'),'full'));app.append(a);
  let training=dCard('Recente trainingsbelasting','Afgelopen 7 kalenderdagen. Garmin-activiteiten en krachtlogboek staan apart om dubbeltelling te voorkomen.'),range=bfRange(7),ss=dStats(dBetween(dData().rows,range)),acts=bfRows('activity',range);
  training.append(dGrid(dTile('Krachtsets',String(ss.sets),'Lokaal geregistreerd'),dTile('Garmin-activiteiten',String(acts.length),'Beschikbare records')));app.append(training);
- let sync=dCard('Gegevensstatus'),last=bfRecords.map(r=>r.synced_at).filter(Boolean).sort().at(-1);
- sync.append(el('p',last?'Garmin: '+new Date(last).toLocaleString('nl-NL'):'Garmin: geen gegevens geladen','d-sub'),el('p',bcStatus||'Cloudworkouts: '+(bcCloudCount===null?'nog niet geladen':bcCloudCount),'d-sub'));if(last&&Date.now()-Date.parse(last)>6*3600000)sync.append(el('small','Garmin-gegevens zijn mogelijk verouderd.'));if(bgError)sync.append(el('small',bgError));if(bfMessage)sync.append(el('p',bfMessage,'empty'));
- let refresh=btn(bfBusy?'Gegevens laden…':'Vernieuwen',async()=>{if(!bfBusy){await bfRefresh();if(!bfToken)return;if(!bgLoaded&&!bgBusy)bgLoad();if(!acBusy)acLoad(false)}},'full');refresh.disabled=bfBusy;sync.append(refresh);app.append(sync);p8LoadToday()
+ app.append(bfInitCard());
 }
 function p8Profile(){
- app.append(el('h2','Profiel'),bfConnection());let c=dCard('Account & instellingen');c.append(btn('Mijn doelen en doelhistorie',()=>{bfPage='goals';changeTab('history')},'primary full'),btn('AI Coach en automatische analyses',()=>p8Go('coach'),'full'),btn('Back-up & gegevens',()=>changeTab('data'),'full'));app.append(c,bcCloudCard());
- let a=dCard('Over BenFitness');let link=el('a','Bronvermelding oefenillustraties (CC BY-SA 4.0)');link.href='./EXERCISE-ART-LICENSE.md';link.target='_blank';link.rel='noopener';a.append(el('p','Versie 8.0.3 · Performance. Je schema, oefeningbibliotheek en onafgeronde trainingen zijn nog lokaal.','d-sub'),link);app.append(a)
+ app.append(el('h2','Profiel'),bfConnection());let c=dCard('Account & instellingen');c.append(btn('Mijn doelen en doelhistorie',()=>{bfPage='goals';changeTab('history')},'primary full'),btn('AI Coach en automatische analyses',()=>p8Go('coach'),'full'),btn('Back-up & gegevens',()=>changeTab('data'),'full'));app.append(c,bfInitCard(),bcCloudCard());
+ let a=dCard('Over BenFitness');let link=el('a','Bronvermelding oefenillustraties (CC BY-SA 4.0)');link.href='./EXERCISE-ART-LICENSE.md';link.target='_blank';link.rel='noopener';a.append(el('p','Versie 8.1.0 · Data & Reliability. Je schema, oefeningbibliotheek en onafgeronde trainingen zijn nog lokaal.','d-sub'),link);app.append(a)
 }
 /* Local wall-clock timer. No background notification or medical claims. */
 const p8TimerKey='benfitness-rest-timer-v1';
