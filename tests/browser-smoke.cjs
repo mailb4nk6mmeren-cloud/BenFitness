@@ -45,6 +45,12 @@ const server=http.createServer(async(req,res)=>{try{let p=new URL(req.url,'http:
   assert.equal(await first.locator('.tx-prev-cell').nth(1).locator('small').innerText(),'—');
   const previous=await page.evaluate(()=>txPrevious(session().ex[0],session()));
   assert.equal(previous.rows[1],null);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2),false,'Workout horizontal overflow');
+  const suggestions=await page.evaluate(()=>{let w=session(),e=w.ex[0],p={date:'2026-11-23',exercise:{reps:e.reps},rows:e.rows.map(()=>({kg:'60',reps:'8',rir:'3',done:true}))};return [txSuggestion(e,w,p),txSuggestion(e,{...w,pain:'2'},p),txSuggestion({...e,reps:'10–12'},w,p)]});
+  assert.match(suggestions[0],/kleinste beschikbare gewichtsstap/);
+  assert.match(suggestions[1],/Klachten geregistreerd/);
+  assert.match(suggestions[2],/Ander herhalingsdoel/);
+
   await page.getByText('Start rusttimer na setbevestiging',{exact:true}).click();
   await first.getByRole('button',{name:'Barbell bench press set 1 uitgevoerd',exact:true}).click();
   assert.ok(await page.locator('.p8-rt-bar').isVisible());
