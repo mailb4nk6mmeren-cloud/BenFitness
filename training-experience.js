@@ -9,13 +9,14 @@ function txPrevious(e,s){
 }
 fxPrevious=txPrevious;
 fxWeightChanges=function(e,previous){return e.rows.flatMap((r,i)=>{const v=previous.rows[i];return !marked(r)&&v&&validWeight(v.kg)&&String(r.kg??'')!==String(v.kg)?[{r,kg:v.kg}]:[]})};
-function txRange(v){const m=String(v||'').trim().match(/^(\d+)(?:\s*[-–—]\s*(\d+))?$/);if(!m)return null;const a=Number(m[1]),b=Number(m[2]||m[1]);return a>=1&&b>=a&&b<=100?[a,b]:null}
+function txRange(v,min=1){const m=String(v??'').trim().match(/^(\d+)(?:\s*[-–—]\s*(\d+))?$/);if(!m)return null;const a=Number(m[1]),b=Number(m[2]||m[1]);return a>=min&&b>=a&&b<=100?[a,b]:null}
 function txSuggestion(e,s,prev){
  if(dMode(e)!=='load')return 'Geen gewichtsadvies voor dit belastingstype.';
  if(!prev)return 'Nog geen vergelijkbare afgeronde training.';
- const range=txRange(e.reps),target=txRange(e.rir),rows=prev.rows.filter(Boolean);
+ const range=txRange(e.reps),target=txRange(e.rir,0),rows=prev.rows.filter(Boolean);
  if(!range||!target||!rows.length||rows.length!==e.rows.length||prev.rows.length!==e.rows.length||rows.some(r=>num(r.kg)<=0))return 'Onvoldoende vergelijkbare sets of doelen voor een gewichtsadvies.';
- if(prev.exercise?.reps&&String(prev.exercise.reps)!==String(e.reps))return 'Ander herhalingsdoel dan vorige training; vergelijk voorzichtig.';
+ if(!prev.exercise?.reps)return 'Vorig herhalingsdoel ontbreekt; houd het gewicht voorlopig gelijk.';
+ if(String(prev.exercise.reps)!==String(e.reps))return 'Ander herhalingsdoel dan vorige training; vergelijk voorzichtig.';
  const history=Object.values(state.logs).filter(w=>w!==s&&w.date===prev.date&&finishedLike(w)&&(w.ex||[]).some(x=>x.id===e.id));
  if(history.length!==1)return 'Meerdere vergelijkbare trainingen op dezelfde datum; geen automatisch voorstel.';
  const symptom=[s.pain,s.nextPain,history[0]?.pain,history[0]?.nextPain].some(v=>Number.isFinite(num(v))&&num(v)>0);
