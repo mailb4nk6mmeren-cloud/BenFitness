@@ -5,7 +5,7 @@ function rcScope(){return bfToken&&bcOwner?'account:'+bcOwner:'local'}
 function rcStore(){const raw=localStorage.getItem(rcKey);if(!raw)return {};const v=JSON.parse(raw);if(!v||typeof v!=='object'||Array.isArray(v))throw Error('Herstelopslag ongeldig');return v}
 function rcRead(scope=rcScope()){const v=rcStore()[scope]||[];if(!Array.isArray(v))throw Error('Herstelopslag ongeldig');return v}
 function rcWrite(scope,rows){const all=rcStore();all[scope]=rows;localStorage.setItem(rcKey,JSON.stringify(all))}
-function rcNumber(v,min,max){if(v===null||v===undefined||v===''||typeof v==='boolean')return null;const n=Number(v);return Number.isInteger(n)&&n>=min&&n<=max?n:null}
+function rcNumber(v,min,max){if(v===null||v===undefined||String(v).trim()===''||typeof v==='boolean')return null;const n=Number(v);return Number.isInteger(n)&&n>=min&&n<=max?n:null}
 function rcDate(v){if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v)||v<'2000-01-01'||v>localDate())return false;const n=new Date(v+'T12:00:00Z');return Number.isFinite(+n)&&n.toISOString().slice(0,10)===v}
 function rcClean(row){
  if(!row||!rcDate(row.record_date)||!['checkin','complaint'].includes(row.event_type)||typeof row.event_id!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(row.event_id)||!Number.isFinite(Date.parse(row.recorded_at)))throw Error('Ongeldige herstelregistratie');
@@ -98,9 +98,17 @@ function rcRecoveryMetrics(){
  c.append(el('small','Minimaal 3 nachten per slaapvenster. Ontbrekende metingen zijn niet nul; HRV en slaap alleen bepalen niet of je veilig kunt trainen.'));
  return c
 }
+function rcTrainingLoad(){
+ const c=dCard('Trainingsbelasting · twee weken','Werksets en Garmin-cardio apart; geen kunstmatige gezamenlijke belastingsscore.');
+ const data=dData().rows;
+ const summarize=w=>{const work=data.filter(x=>x.date>=w.start&&x.date<=w.end),cardio=ulReconcile([],bfRows('activity',w)).filter(x=>['swim','run','mtb','bike','walk','squash','cardio'].includes(x.sport)),measured=cardio.filter(x=>x.garmin.metrics.duration_min!==null);return {work:work.length,cardio:cardio.length,n:measured.length,min:measured.length?measured.reduce((n,x)=>n+x.garmin.metrics.duration_min,0):null}};
+ const a=summarize(bfRange(7)),b=summarize(bfRange(7,7));
+ c.append(dGrid(dTile('Werksets · 7 dagen',String(a.work),'Vorige 7 dagen: '+b.work+' · geregistreerd'),dTile('Garmin-cardio · 7 dagen',a.min===null?'—':bfFmt(a.min,'min'),a.n+'/'+a.cardio+' activiteiten met duur'),dTile('Garmin-cardio · vorige week',b.min===null?'—':bfFmt(b.min,'min'),b.n+'/'+b.cardio+' activiteiten met duur')));
+ c.append(el('small','Geen registratie betekent niet dat je niet hebt getraind. Handmatige cardio is niet bij Garmin-minuten opgeteld om dubbeltelling te vermijden. Controleer actualiteit van Garmin.'));return c
+}
 function rcAdvice(rows){
  const today=localDate(),daily=rcDaily(rows).find(r=>r.record_date===today),p=daily?.payload,complaints=rcLatest(rows,'complaint').filter(r=>r.record_date===today),c=dCard('Herstel aandachtspunten');
- if(!p)c.append(el('p','Nog geen check-in van vandaag. Beoordeel je herstel en klachten vóór je belasting verhoogt.','muted'));
+ if(!p||!rcFields.some(([k])=>p[k]!==null))c.append(el('p','Nog geen scores uit een check-in van vandaag. Beoordeel je herstel en klachten vóór je belasting verhoogt.','muted'));
  else if((p.energy!==null&&p.energy<=2)||(p.recovery!==null&&p.recovery<=2)||(p.soreness!==null&&p.soreness>=4)||(p.stress!==null&&p.stress>=4))c.append(el('p','Je check-in bevat aandachtspunten. Overweeg minder belasting of een rustige sessie en kijk hoe je je voelt; pas niet automatisch je schema aan.'));
  else c.append(el('p','Geen opvallende lage energie/herstelscore of hoge spierpijn/stress in de ingevulde waarden. Ontbrekende waarden blijven onbekend; dit is geen vrijgave om zwaarder te trainen.'));
  if(complaints.some(r=>(r.payload.rest_pain??0)>0||(r.payload.movement_pain??0)>0))c.append(el('p','Er is vandaag pijn gemeld. Vermijd bewegingen die klachten duidelijk verergeren. Laat aanhoudende of toenemende klachten beoordelen door een arts of fysiotherapeut.'));
@@ -140,4 +148,4 @@ function rcCloudCard(){
 const rcOldToday=p8Today;
 p8Today=function(){rcOldToday();const plan=app.querySelector('.p8-plan-card');if(plan)plan.after(rcCard());else app.append(rcCard())};
 const rcOldRecovery=bfRecovery;
-bfRecovery=function(){let rows=[];try{rows=rcRead().map(rcClean)}catch{}app.append(rcCard(true),rcComplaints(),rcAdvice(rows),rcRecoveryMetrics(),rcCloudCard());rcOldRecovery()};
+bfRecovery=function(){let rows=[];try{rows=rcRead().map(rcClean)}catch{}app.append(rcCard(true),rcComplaints(),rcAdvice(rows),rcRecoveryMetrics(),rcTrainingLoad(),rcCloudCard());rcOldRecovery()};
