@@ -1,5 +1,18 @@
 /* 8.2 — explicit work-set confirmation and fast training UI. Existing historical workouts remain compatible. */
 /* Warm-ups are stored separately from work sets, including in cloud payloads. */
+function txExportRows(rows,s){return (rows||[]).map((r,i)=>({set:i+1,kg:r.kg,reps:r.reps,rir:r.rir,done:savedSet(s,r)})).filter(r=>r.kg!==''||r.reps!==''||r.done)}
+function txImportRows(values,finished,limit=500,strict=false){
+ if(!Array.isArray(values))return [];
+ const rows=[],used=new Set();
+ for(const [i,r] of values.entries()){
+  if(!r||typeof r!=='object')throw Error('Ongeldige set');
+  const n=Number(r.set??(strict?NaN:i+1));
+  if(!Number.isInteger(n)||n<1||n>limit||used.has(n)||(strict&&(!validSet(r)||r.done!==true)))throw Error('Ongeldige setpositie');
+  used.add(n);while(rows.length<n)rows.push(blank());
+  rows[n-1]={kg:r.kg??'',reps:r.reps??'',rir:r.rir??'',done:r.done!==false&&validSet(r),...(finished&&r.done===false?{excluded:true}:{})};
+ }
+ return rows
+}
 function txWarmups(e){return Array.isArray(e.warmups)?e.warmups:[]}
 function txAllRows(e){return [...txWarmups(e),...(e.rows||[])]}
 function txWarmCount(s){return (s.ex||[]).flatMap(txWarmups).filter(r=>savedSet(s,r)).length}
