@@ -1,7 +1,7 @@
 // BenFitness Garmin authentication Worker — production deployment via Cloudflare Builds.
 const endpoint = 'https://personal.connectapi.garmin.com/personalapitoken-service/personal-api/personal-api-key/token';
 const enc = new TextEncoder();
-const headers = { 'Cache-Control': 'no-store', 'Content-Type': 'text/plain; charset=utf-8' };
+const headers = { 'Cache-Control': 'no-store', 'Content-Type': 'text/plain; charset=utf-8', 'X-Benfitness-Worker-Version': '3' };
 const reply = (status, message) => new Response(message, { status, headers });
 async function matches(a, b) {
   const [x, y] = await Promise.all([a, b].map(async value => new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(value)))));
@@ -29,17 +29,21 @@ export default {
       const r = await fetch(endpoint, {
         method: 'POST',
         headers: { Authorization: auth, Accept: '*/*' },
-        redirect: 'error', signal: AbortSignal.timeout(15000),
+        redirect: 'manual', signal: AbortSignal.timeout(15000),
         cache: 'no-store'
       });
-      const out = new Headers({ 'Cache-Control': 'no-store' });
+      if (r.status >= 300 && r.status < 400) {
+        await r.body?.cancel().catch(() => {});
+        return new Response('Garmin redirect refused', {status:502,headers:{...headers,'X-Benfitness-Relay-Result':'redirect_refused'}});
+      }
+      const out = new Headers({ 'Cache-Control': 'no-store', 'X-Benfitness-Worker-Version': '3', 'X-Benfitness-Relay-Result': 'upstream_response' });
       for (const name of ['Content-Type', 'Retry-After']) {
         const value = r.headers.get(name);
         if (value) out.set(name, value);
       }
       return new Response(r.body, { status: r.status, headers: out });
     } catch {
-      return reply(502, 'Garmin upstream unavailable');
+      return new Response('Garmin upstream unavailable',{status:502,headers:{...headers,'X-Benfitness-Relay-Result':'transport_error'}});
     }
   }
 };
