@@ -7,13 +7,13 @@ function fitCoachContext(source,instructions,kind,encode=x=>new TextEncoder().en
  const clip=(v,n)=>typeof v==="string"?v.slice(0,n):v;
  const finish=()=>({data,input:serialize(),before,after:size(),limit,steps,ok:size()<=limit});
  const stage=(name,fn)=>{if(size()<=limit)return;fn();steps.push(name);data.context_compaction={level:steps.length,steps:steps.slice(),note:"Some detail omitted to fit the budget. Absence of a record is not evidence of absence; totals and coverage refer to source windows, not the retained excerpts."}};
- const trim=(o,k,n,recent=true,countKey=null)=>{if(!o||!Array.isArray(o[k]))return;let a=o[k],removed=Math.max(0,a.length-n);if(!removed)return;o[k]=recent?a.slice(-n):a.slice(0,n);if(countKey)o[countKey]=(Number(o[countKey])||0)+removed};
+ const trim=(o,k,n,recent=true,countKey=null)=>{if(!o||!Array.isArray(o[k]))return;let a=o[k],removed=Math.max(0,a.length-n);if(!removed)return;o[k]=n===0?[]:recent?a.slice(-n):a.slice(0,n);if(countKey)o[countKey]=(Number(o[countKey])||0)+removed};
  const exp=()=>data.expert_context;
  const sessions=()=>arr(exp()?.recent_strength_sessions);
  const exercises=()=>sessions().flatMap(s=>arr(s.exercises));
  const unified=()=>data.unified_training;
  const recovery=()=>data.recovery_journal;
- const memoryRank=()=>{if(!Array.isArray(data.coach_memory))return;let words=new Set(String(data.question||[data.current_goal?.focus,data.current_goal?.limitations,data.current_goal?.strength_goals].filter(Boolean).join(" ")).toLowerCase().match(/[\p{L}\p{N}]{4,}/gu)||[]);let ranked=data.coach_memory.map((m,i)=>({m,i,score:(/^(open|active|pending|planned|in_progress)$/.test(m.state||"")?3:0)+[...new Set(String(m.content||"").toLowerCase().match(/[\p{L}\p{N}]{4,}/gu)||[])].filter(w=>words.has(w)).length*2})).sort((a,b)=>b.score-a.score||a.i-b.i);data.coach_memory=ranked.slice(0,4).sort((a,b)=>a.i-b.i).map(x=>x.m)};
+ const memoryRank=()=>{if(!Array.isArray(data.coach_memory))return;let words=new Set(String(data.question||[data.current_goal?.focus,data.current_goal?.limitations,data.current_goal?.strength_goals].filter(Boolean).join(" ")).toLowerCase().match(/[\p{L}\p{N}]{4,}/gu)||[]);let ranked=data.coach_memory.map((m,i)=>({m,i,score:(/^(open|active|pending|planned|in_progress)$/.test(m.state||"")?3:0)+[...new Set(String(m.content||"").toLowerCase().match(/[\p{L}\p{N}]{4,}/gu)||[])].filter(w=>words.has(w)).length*2})).sort((a,b)=>b.score-a.score||a.i-b.i);data.coach_memory=ranked.slice(0,4).map(x=>x.m)};
  if(before<=limit)return finish();
  stage("deduplicate",()=>{
   for(const g of [data.garmin,data.comparison_garmin,data.recent_7_days?.garmin,data.recent_28_days?.garmin])if(g&&unified())delete g.recent_activities;
