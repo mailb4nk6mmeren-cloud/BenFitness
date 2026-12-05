@@ -28,7 +28,7 @@ function fitCoachContext(source,instructions,kind,encode=x=>new TextEncoder().en
  const arr=v=>Array.isArray(v)?v:[];
  const clip=(v,n)=>typeof v==="string"?v.slice(0,n):v;
  const finish=()=>{const p=payload(),input=JSON.stringify(p.value),after=encode(input)+encode(instructions);return {data,input,before,after,limit,steps,packed_tables:p.tables,lossless:steps.length===0,ok:after<=limit}};
- const stage=(name,fn)=>{if(size()<=limit)return;fn();steps.push(name);data.context_compaction={level:steps.length,steps:steps.slice(),note:"Some detail omitted to fit the budget. Absence of a record is not evidence of absence; totals and coverage refer to source windows, not the retained excerpts."}};
+ const stage=(name,fn)=>{if(size()<=limit)return;const original=JSON.stringify(data);fn();if(JSON.stringify(data)===original)return;steps.push(name);data.context_compaction={level:steps.length,steps:steps.slice(),note:"Some detail omitted to fit the budget. Absence of a record is not evidence of absence; totals and coverage refer to source windows, not the retained excerpts."}};
  const trim=(o,k,n,recent=true,countKey=null)=>{if(!o||!Array.isArray(o[k]))return;let a=o[k],removed=Math.max(0,a.length-n);if(!removed)return;o[k]=n===0?[]:recent?a.slice(-n):a.slice(0,n);if(countKey)o[countKey]=(Number(o[countKey])||0)+removed};
  const exp=()=>data.expert_context;
  const sessions=()=>arr(exp()?.recent_strength_sessions);
@@ -80,9 +80,9 @@ function fitCoachContext(source,instructions,kind,encode=x=>new TextEncoder().en
   }
  });
  stage("older_exercise_details",()=>{
-  for(const e of exercises())trim(e,"previous_comparable",1);
+  for(const e of exercises())trim(e,"previous_comparable",1,true,"previous_comparable_omitted");
   // Retain every recent detailed workout at this stage.
-  for(const e of arr(exp()?.planned_exercise_history))trim(e,"history",1);
+  for(const e of arr(exp()?.planned_exercise_history))trim(e,"history",1,true,"history_omitted");
   trim(data,"exercise_comparisons",14,false,"exercise_comparisons_omitted");
   trim(data.weight_context,"recent_measurements",4);
  });
@@ -115,7 +115,7 @@ function fitCoachContext(source,instructions,kind,encode=x=>new TextEncoder().en
    trim(exp(),"planned_exercise_history",4,false,"planned_history_omitted");
    trim(exp(),"recent_strength_sessions",2,true,"older_sessions_omitted");
    trim(exp(),"recent_session_timeline",4);
-   for(const e of exercises()){trim(e,"previous_comparable",0);trim(e,"sets",4,false,"sets_omitted")}
+   for(const e of exercises()){trim(e,"previous_comparable",1,true,"previous_comparable_omitted");trim(e,"sets",4,false,"sets_omitted");for(const p of arr(e.previous_comparable))trim(p,"sets",2,false,"sets_omitted")}
   }
   trim(data,"exercise_comparisons",4,false,"exercise_comparisons_omitted");
   trim(data,"goal_versions_in_period",0);
@@ -144,7 +144,7 @@ function fitCoachContext(source,instructions,kind,encode=x=>new TextEncoder().en
  stage("bounded_core",()=>{
   // Explicit omission rather than fabricated zeroes.
   if(exp()){
-   const x=exp();x.recent_strength_sessions=sessions().map(s=>({...s,exercises:arr(s.exercises).slice(0,2).map(e=>({...e,previous_comparable:[]})),exercises_omitted:(s.exercises_omitted||0)+Math.max(0,arr(s.exercises).length-2)}));
+   const x=exp();x.recent_strength_sessions=sessions().map(s=>({...s,exercises:arr(s.exercises).slice(0,2).map(e=>({...e,previous_comparable_omitted:(e.previous_comparable_omitted||0)+arr(e.previous_comparable).length,previous_comparable:[]})),exercises_omitted:(s.exercises_omitted||0)+Math.max(0,arr(s.exercises).length-2)}));
    delete x.planned_exercise_history;delete x.plan_context;
   }
   trim(data,"exercise_comparisons",2,false,"exercise_comparisons_omitted");
