@@ -40,23 +40,56 @@ function fitCoachContext(source,instructions,kind,encode=x=>new TextEncoder().en
  packed=true;
  if(size()<=limit)return finish();
  stage("deduplicate",()=>{
-  for(const g of [data.garmin,data.comparison_garmin,data.recent_7_days?.garmin,data.recent_28_days?.garmin])if(g&&unified())delete g.recent_activities;
-  if(data.goal_at_period_end&&JSON.stringify(data.goal_at_period_end)===JSON.stringify(data.current_goal))delete data.goal_at_period_end;
+  // Remove only activities that are actually represented by the same fields
+  // in the unified excerpt. Match multiplicity independently for each window.
+  const metrics=["duration_min","distance_km","avg_hr","aerobic_effect"];
+  for(const g of [data.garmin,data.comparison_garmin,data.recent_7_days?.garmin,data.recent_28_days?.garmin]){
+   if(!Array.isArray(g?.recent_activities))continue;
+   const pool=arr(unified()?.recent_sessions).filter(x=>x.garmin_metrics&&Object.keys(x.garmin_metrics).length).slice();
+   const old=g.recent_activities;
+   g.recent_activities=old.filter(x=>{
+    const i=pool.findIndex(y=>y.date===x.date&&y.sport===x.sport&&metrics.every(k=>(x[k]??null)===(y.garmin_metrics[k]??null)));
+    if(i<0)return true;pool.splice(i,1);return false;
+   });
+   if(old.length!==g.recent_activities.length)g.recent_activities_also_in_unified=old.length-g.recent_activities.length;
+  }
+  if(data.goal_at_period_end&&JSON.stringify(data.goal_at_period_end)===JSON.stringify(data.current_goal)){delete data.goal_at_period_end;data.goal_at_period_end_same_as_current=true}
+  // The coach instructions already contain the detailed shared guardrails.
+  // Keep the unique data semantics without repeating long prose.
+  if(unified()?.method)unified().method="Probable one-to-one links, not proven matches. Strength uses date/type; cardio also duration/distance. Possible overlaps are not separate confirmed sessions. Garmin physiology, local sets; missing unknown.";
+  if(exp()?.data_notes)exp().data_notes="Completed work sets; warmups separate, null unknown. Older rows may include unmarked warmups. Technique, actual rest, equipment and per-dumbbell convention unknown. Comparisons tentative. Pain session-level. No log does not prove rest.";
+  if(data.weight_context?.note)data.weight_context.note="Consumer scale composition estimates vary with hydration and timing; not measured tissue change.";
+  if(recovery()?.source)recovery().source="Synced subjective journal only; missing unknown, zero pain recorded.";
+  if(data.body_journal?.source)data.body_journal.source="Synced only; same-date Garmin weight wins. Nutrition means use complete days only.";
+  if(data.data_quality?.daily_detail_note)delete data.data_quality.daily_detail_note;
+ });
+ stage("optional_context_first",()=>{
+  // Historical aggregates and exact recent exercise sets outrank repeated
+  // device-plan prose, old profile weight snapshots and coach-note excerpts.
   trim(data,"goal_versions_in_period",2);trim(data,"weight_entries",5);
   trim(data,"previous_reports",1,false);trim(data,"chat_history",3);
   memoryRank();
+  trim(data.weight_context,"recent_measurements",4);
+  if(exp()?.plan_context?.week&&exp().plan_context.today&&exp().plan_context.tomorrow)delete exp().plan_context.week;
+  if(exp()&&data.health_context&&data.garmin){
+   const h=data.health_context,g=data.garmin;
+   for(const k of ["sleep_hours","sleep_score","hrv_ms","resting_hr","stress","steps"]){
+    const m=g[k],t=h[k]?.today;
+    if(m&&((m.n===0&&t==null)||(m.n===1&&JSON.stringify(m.latest)===JSON.stringify(t)&&m.mean===t?.value)))delete g[k];
+   }
+  }
  });
  stage("older_exercise_details",()=>{
   for(const e of exercises())trim(e,"previous_comparable",1);
-  if(exp())trim(exp(),"recent_strength_sessions",2,true,"older_sessions_omitted");
+  // Retain every recent detailed workout at this stage.
   for(const e of arr(exp()?.planned_exercise_history))trim(e,"history",1);
   trim(data,"exercise_comparisons",14,false,"exercise_comparisons_omitted");
   trim(data.weight_context,"recent_measurements",4);
  });
  stage("redundant_windows",()=>{
-  if(exp()&&data.health_context&&data.recent_7_days?.garmin)delete data.recent_7_days.garmin;
+  if(exp()&&data.health_context&&data.recent_7_days?.garmin){const g=data.recent_7_days.garmin;delete g.recent_activities;/* keep coverage and trends */}
   for(const g of [data.garmin,data.comparison_garmin,data.recent_7_days?.garmin,data.recent_28_days?.garmin])if(g)trim(g,"vo2",2);
-  if(exp())trim(exp(),"recent_strength_sessions",1,true,"older_sessions_omitted");
+  // Keep all recent workouts, shorten repeated set excerpts first.
   for(const e of exercises()){trim(e,"sets",6,false,"sets_omitted");for(const p of arr(e.previous_comparable))trim(p,"sets",4,false,"sets_omitted")}
   trim(exp(),"planned_exercise_history",6,false,"planned_history_omitted");
   trim(data,"chat_history",2);delete data.previous_reports;
@@ -80,6 +113,7 @@ function fitCoachContext(source,instructions,kind,encode=x=>new TextEncoder().en
  stage("compact_history",()=>{
   if(exp()){
    trim(exp(),"planned_exercise_history",4,false,"planned_history_omitted");
+   trim(exp(),"recent_strength_sessions",2,true,"older_sessions_omitted");
    trim(exp(),"recent_session_timeline",4);
    for(const e of exercises()){trim(e,"previous_comparable",0);trim(e,"sets",4,false,"sets_omitted")}
   }
@@ -88,8 +122,8 @@ function fitCoachContext(source,instructions,kind,encode=x=>new TextEncoder().en
   trim(data,"chat_history",1);
   if(Array.isArray(data.coach_memory))data.coach_memory=data.coach_memory.slice(0,2).map(m=>({...m,content:clip(m.content,160),outcome:clip(m.outcome,80)}));
   trim(data.weight_context,"recent_measurements",1);
-  if(data.recent_7_days?.garmin)delete data.recent_7_days.garmin;
-  if(data.recent_28_days?.garmin)delete data.recent_28_days.garmin;
+  // Keep historical Garmin averages and sport coverage; only repeated excerpts are optional.
+  for(const g of [data.recent_7_days?.garmin,data.recent_28_days?.garmin])if(g){delete g.recent_activities;trim(g,"vo2",1)}
  });
  stage("minimal_detail",()=>{
   // Keep the latest complaint and check-in, current goals, dated recovery,
@@ -99,6 +133,7 @@ function fitCoachContext(source,instructions,kind,encode=x=>new TextEncoder().en
   trim(unified(),"recent_sessions",2,false,"recent_omitted");
   if(exp()){
    trim(exp(),"planned_exercise_history",2,false,"planned_history_omitted");
+   trim(exp(),"recent_strength_sessions",1,true,"older_sessions_omitted");
    for(const s of sessions())trim(s,"exercises",4,false,"exercises_omitted");
    if(exp().plan_context){for(const d of [exp().plan_context.today,exp().plan_context.tomorrow])trim(d,"exercises",4,false,"exercises_omitted");delete exp().plan_context.week}
    delete exp().recent_session_timeline;
