@@ -19,7 +19,10 @@ export default {
     if (typeof expected !== 'string' || expected.length < 32) return reply(503, 'Not configured');
     const supplied = request.headers.get('X-Benfitness-Relay-Token') || '';
     if (supplied.length > 512 || !await matches(supplied, expected)) return reply(403, 'Forbidden');
-    if (request.body !== null) return reply(400, 'Body not supported');
+    // Some runtimes expose an empty POST as a non-null ReadableStream.
+    // Never forward the incoming body; reject a declared nonempty body.
+    const length = request.headers.get('Content-Length');
+    if (length !== null && length !== '0') return reply(400, 'Body not supported');
     const auth = request.headers.get('Authorization') || '';
     if (!/^ApiKey [^\s]{1,2048}$/.test(auth)) return reply(400, 'Invalid authorization format');
     try {
