@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {fitCoachContext} from '../server/coach-context-budget.mjs';
+import {fitCoachContext,packCoachTables} from '../server/coach-context-budget.mjs';
 const date='2026-12-05',instructions='Fitness coach instructions. '.repeat(220),note='Schouderpijn en vermoeidheid. '.repeat(30);
 const array=(n,fn)=>Array.from({length:n},(_,i)=>fn(i));
 const sets=array(12,i=>[60+i,8,2]);
@@ -27,3 +27,9 @@ for(const kind of ['day','morning','week','month','year','chat']){
 const small={question:'Test 🏊',body_journal:{latest_weight:{kg:77}}};let unchanged=fitCoachContext(small,'test','chat');assert.deepEqual(unchanged.data,small);assert.equal(unchanged.steps.length,0);assert.equal(unchanged.after,Buffer.byteLength(JSON.stringify(small)+'test'));
 let oversize=fitCoachContext({question:'a'.repeat(25000)},'test','chat');assert.equal(oversize.ok,false);
 console.log('Coach context budget: PASS');
+
+const unpack=v=>Array.isArray(v)?v.map(unpack):v&&typeof v==='object'?(Array.isArray(v.columns)&&Array.isArray(v.rows)&&Object.keys(v).length===2?v.rows.map(row=>Object.fromEntries(v.columns.map((k,i)=>[k,unpack(row[i])]))):Object.fromEntries(Object.entries(v).map(([k,x])=>[k,unpack(x)]))):v;
+const packedFixture={sessions:array(100,i=>({date,weight_kg:77+i/100,notes:'Workout 🏊',rest_pain:0,recovery:null,details:[{name:'Bench',kg:80,reps:8},{name:'Row',kg:70,reps:10}]})),unequal:[{date:'a',value:null},{date:'b'}]};
+assert.deepEqual(unpack(packCoachTables(packedFixture).value),packedFixture);
+const lossless=fitCoachContext(packedFixture,'a'.repeat(9000),'day');assert.ok(lossless.ok);assert.ok(lossless.lossless);assert.deepEqual(unpack(JSON.parse(lossless.input)),packedFixture);
+console.log('Lossless table packing: PASS');
