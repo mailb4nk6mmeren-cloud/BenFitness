@@ -1,11 +1,33 @@
 /* BenFitness 9.0.1 — deterministic context budgeting. No data writes or AI calls. */
+/* Lossless readable tables: only identical key sets, ordered rows, all values retained. */
+function packCoachTables(value,encode=x=>new TextEncoder().encode(x).length){
+ let tables=0;
+ const visit=v=>{
+  if(Array.isArray(v)){
+   const items=v.map(visit);
+   if(items.length>=2&&v.every(x=>x&&typeof x==="object"&&!Array.isArray(x))){
+    const columns=Object.keys(v[0]);
+    if(columns.length>=2&&v.every(x=>Object.keys(x).length===columns.length&&columns.every(k=>Object.prototype.hasOwnProperty.call(x,k)))){
+     const table={columns,rows:items.map(x=>columns.map(k=>x[k]))};
+     if(encode(JSON.stringify(table))<encode(JSON.stringify(items))){tables++;return table}
+    }
+   }
+   return items;
+  }
+  if(v&&typeof v==="object")return Object.fromEntries(Object.entries(v).map(([k,x])=>[k,visit(x)]));
+  return v;
+ };
+ return {value:visit(value),tables};
+}
 function fitCoachContext(source,instructions,kind,encode=x=>new TextEncoder().encode(x).length){
  const data=JSON.parse(JSON.stringify(source)),limit=21000;
- const serialize=()=>JSON.stringify(data),size=()=>encode(serialize())+encode(instructions);
- const before=size(),steps=[];
+ const before=encode(JSON.stringify(data))+encode(instructions),steps=[];
+ let packed=false;
+ const payload=()=>packed?packCoachTables(data,encode):{value:data,tables:0};
+ const serialize=()=>JSON.stringify(payload().value),size=()=>encode(serialize())+encode(instructions);
  const arr=v=>Array.isArray(v)?v:[];
  const clip=(v,n)=>typeof v==="string"?v.slice(0,n):v;
- const finish=()=>({data,input:serialize(),before,after:size(),limit,steps,ok:size()<=limit});
+ const finish=()=>{const p=payload(),input=JSON.stringify(p.value),after=encode(input)+encode(instructions);return {data,input,before,after,limit,steps,packed_tables:p.tables,lossless:steps.length===0,ok:after<=limit}};
  const stage=(name,fn)=>{if(size()<=limit)return;fn();steps.push(name);data.context_compaction={level:steps.length,steps:steps.slice(),note:"Some detail omitted to fit the budget. Absence of a record is not evidence of absence; totals and coverage refer to source windows, not the retained excerpts."}};
  const trim=(o,k,n,recent=true,countKey=null)=>{if(!o||!Array.isArray(o[k]))return;let a=o[k],removed=Math.max(0,a.length-n);if(!removed)return;o[k]=n===0?[]:recent?a.slice(-n):a.slice(0,n);if(countKey)o[countKey]=(Number(o[countKey])||0)+removed};
  const exp=()=>data.expert_context;
@@ -15,6 +37,8 @@ function fitCoachContext(source,instructions,kind,encode=x=>new TextEncoder().en
  const recovery=()=>data.recovery_journal;
  const memoryRank=()=>{if(!Array.isArray(data.coach_memory))return;let words=new Set(String(data.question||[data.current_goal?.focus,data.current_goal?.limitations,data.current_goal?.strength_goals].filter(Boolean).join(" ")).toLowerCase().match(/[\p{L}\p{N}]{4,}/gu)||[]);let ranked=data.coach_memory.map((m,i)=>({m,i,score:(/^(open|active|pending|planned|in_progress)$/.test(m.state||"")?3:0)+[...new Set(String(m.content||"").toLowerCase().match(/[\p{L}\p{N}]{4,}/gu)||[])].filter(w=>words.has(w)).length*2})).sort((a,b)=>b.score-a.score||a.i-b.i);data.coach_memory=ranked.slice(0,4).map(x=>x.m)};
  if(before<=limit)return finish();
+ packed=true;
+ if(size()<=limit)return finish();
  stage("deduplicate",()=>{
   for(const g of [data.garmin,data.comparison_garmin,data.recent_7_days?.garmin,data.recent_28_days?.garmin])if(g&&unified())delete g.recent_activities;
   if(data.goal_at_period_end&&JSON.stringify(data.goal_at_period_end)===JSON.stringify(data.current_goal))delete data.goal_at_period_end;
@@ -97,4 +121,4 @@ function fitCoachContext(source,instructions,kind,encode=x=>new TextEncoder().en
  });
  return finish();
 }
-export {fitCoachContext};
+export {fitCoachContext,packCoachTables};
