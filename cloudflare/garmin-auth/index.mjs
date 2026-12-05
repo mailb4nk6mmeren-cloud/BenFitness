@@ -1,3 +1,4 @@
+// BenFitness Garmin authentication Worker — production deployment via Cloudflare Builds.
 const endpoint = 'https://personal.connectapi.garmin.com/personalapitoken-service/personal-api/personal-api-key/token';
 const enc = new TextEncoder();
 const headers = { 'Cache-Control': 'no-store', 'Content-Type': 'text/plain; charset=utf-8' };
