@@ -92,7 +92,7 @@ function pcOpen(){
   if(!history.length)chat.append(el('p',loaded?'Nog geen vragen opgeslagen.':'Gespreksgeschiedenis laden…','muted'));
   for(const item of history.slice().reverse()){
    const q=el('div',undefined,'pc-question');q.append(el('small',new Date(item.started_at).toLocaleString('nl-NL')),el('p',item.question));chat.append(q);
-   const answer=el('div',undefined,'pc-answer');answer.append(el('strong','Coach'),el('p',item.report||item.error_message||(item.status==='pending'?'Nog in behandeling.':'Geen antwoord beschikbaar.')));chat.append(answer);
+   const answer=el('div',undefined,'pc-answer');answer.append(el('strong','Coach'),bfEvidenceChatBody(item.report||item.error_message||(item.status==='pending'?'Nog in behandeling.':'Geen antwoord beschikbaar.')));chat.append(answer);
   }
   body.append(chat);
   const a=area(draft,v=>{draft=v;sendButton.disabled=busy||!loaded||!draft.trim()||draft.length>1200||!!usage&&usage.used>=usage.limit});a.maxLength=1200;a.placeholder='Bijv. hoe kan ik mijn borsttraining aanpassen?';
