@@ -20,14 +20,16 @@ async function pfFollowupOpen(r,action){
  const alive=()=>sheet.isConnected&&gen===bfGeneration&&owner===bcOwner&&!!bfToken;
  let existing=null,busy=true;
  const status=el('select');for(const [v,label] of [['open','Nog gepland'],['done','Uitgevoerd'],['adapted','Aangepast uitgevoerd'],['dismissed','Niet uitgevoerd']]){const opt=el('option',label);opt.value=v;status.append(opt)}
+ const effect=el('select');for(const [v,label] of [['','Nog niet beoordeeld'],['positief','Positief ervaren'],['neutraal','Geen merkbaar verschil'],['negatief','Negatief ervaren'],['onzeker','Onzeker']]){const opt=el('option',label);opt.value=v;effect.append(opt)}
+ const updateEffect=()=>{effect.disabled=busy||!['done','adapted'].includes(status.value);if(!['done','adapted'].includes(status.value))effect.value=''};status.addEventListener('change',updateEffect);
  const notes=area('',()=>{});notes.maxLength=350;notes.placeholder='Wat heb je gedaan en hoe ging het?';
  const message=el('p','Adviesstatus laden…','muted');message.setAttribute('role','status');
  const button=btn('Opslaan in coachgeheugen',async()=>{
   if(busy||!alive())return;
-  const selected=status.value,adapted=selected==='adapted',outcome=(adapted?'Aangepast uitgevoerd: ':'')+notes.value.trim(),state=adapted?'done':selected;
+  const selected=status.value,adapted=selected==='adapted',state=adapted?'done':selected,outcome=(adapted?'Aangepast uitgevoerd: ':'')+(state==='done'&&effect.value?'[Effect: '+effect.value+'] ':'')+notes.value.trim();
   if(adapted&&!notes.value.trim()){message.textContent='Beschrijf kort wat je hebt aangepast.';return}
   if(!confirm('Deze opvolging opslaan in je privécoachgeheugen? De coach kan dit in toekomstige analyses gebruiken. Je trainingsschema verandert niet.'))return;
-  busy=true;button.disabled=status.disabled=notes.disabled=true;
+  busy=true;button.disabled=status.disabled=notes.disabled=effect.disabled=true;
   try{
    if(!await bcToken()||!alive())throw Error('Sessie verlopen.');
    const patch={state,outcome,updated_at:new Date().toISOString()};
@@ -37,10 +39,10 @@ async function pfFollowupOpen(r,action){
    if(!saved)throw Error('Opslag niet bevestigd. Open dit advies opnieuw om de status te controleren.');
    existing=saved;message.textContent='Adviesopvolging opgeslagen. Geen AI-aanvraag uitgevoerd.';
   }catch(e){if(alive())message.textContent=String(e.message||'Opslaan mislukt.')}
-  finally{busy=false;if(alive())button.disabled=status.disabled=notes.disabled=false}
+  finally{busy=false;if(alive()){button.disabled=status.disabled=notes.disabled=false;updateEffect()}}
  },'primary full');
- button.disabled=status.disabled=notes.disabled=true;
- sheet.append(el('p',action),rcLabel('Status',status),rcLabel('Resultaat / terugkoppeling',notes),el('small','Alleen door jou bevestigde opvolging wordt opgeslagen. Geen betaalde analyse.'),button,message);
+ button.disabled=status.disabled=notes.disabled=effect.disabled=true;
+ sheet.append(el('p',action),rcLabel('Status',status),rcLabel('Ervaren effect',effect),el('small','Jouw ervaring, geen bewijs dat het advies de verandering veroorzaakte.'),rcLabel('Resultaat / terugkoppeling',notes),el('small','Alleen door jou bevestigde opvolging wordt opgeslagen. Geen betaalde analyse.'),button,message);
  const base=bfURL+'/rest/v1/benfitness_coach_memory';
  let id='',url='';
  try{
@@ -51,8 +53,8 @@ async function pfFollowupOpen(r,action){
   if(!Array.isArray(rows))throw Error('Coachgeheugen niet geladen.');
   existing=rows.find(x=>x.id===id)||null;
   if(existing&&(existing.kind!=='action'||existing.content!==content))throw Error('Dit geheugenitem kan niet veilig worden gekoppeld.');
-  if(existing){const adapted=existing.state==='done'&&String(existing.outcome||'').startsWith('Aangepast uitgevoerd: ');status.value=adapted?'adapted':existing.state;notes.value=adapted?existing.outcome.slice('Aangepast uitgevoerd: '.length):existing.outcome||''}
-  busy=false;button.disabled=status.disabled=notes.disabled=false;message.textContent=existing?'Eerder opgeslagen opvolging geladen.':'Nog geen opvolging voor dit advies.';
+  if(existing){const adapted=existing.state==='done'&&String(existing.outcome||'').startsWith('Aangepast uitgevoerd: ');status.value=adapted?'adapted':existing.state;let raw=adapted?existing.outcome.slice('Aangepast uitgevoerd: '.length):existing.outcome||'';const m=raw.match(/^\[Effect: (positief|neutraal|negatief|onzeker)\] /);if(m){effect.value=m[1];raw=raw.slice(m[0].length)}notes.value=raw}
+  busy=false;button.disabled=status.disabled=notes.disabled=false;updateEffect();message.textContent=existing?'Eerder opgeslagen opvolging geladen.':'Nog geen opvolging voor dit advies.';
  }catch(e){if(alive())message.textContent=String(e.message||'Laden mislukt.')}
 }
 const pfOriginalReportView=acReportView;
