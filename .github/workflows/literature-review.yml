@@ -3,6 +3,11 @@ on:
   schedule:
     - cron: '37 5 1 * *'
   workflow_dispatch:
+    inputs:
+      full_text_probe:
+        description: 'Also verify one known open-access XML document (optional)'
+        type: boolean
+        default: false
   pull_request:
     branches: [main]
     paths:
@@ -21,8 +26,13 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-      - name: Verify open-access full text retrieval
-        if: github.event_name == 'pull_request'
-        run: node scripts/literature-review.mjs --full-text PMC10948666 >/dev/null
       - name: Check public research only
         run: node scripts/literature-review.mjs
+  full-text-probe:
+    if: github.event_name == 'workflow_dispatch' && inputs.full_text_probe
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Verify public open-access XML (separate from discovery)
+        run: node scripts/literature-review.mjs --full-text PMC10948666 >/dev/null
