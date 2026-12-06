@@ -14,6 +14,8 @@ jobs:
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Deterministic performance evidence tests
+        run: node tests/performance-evidence.mjs && node tests/performance-comparisons.mjs && node tests/coach-cardio-evidence.mjs
       - name: Install pinned browser test runner
         run: npm install --no-save --ignore-scripts playwright@1.52.0
       - name: Install Chromium
