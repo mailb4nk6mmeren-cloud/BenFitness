@@ -1,6 +1,6 @@
 /* Cardio evidence: deterministic Garmin-only comparisons, no invented fitness scores. */
 function coachCardioEvidence(records,asOf,kind,range,compare){
- const number=v=>v!==null&&v!==undefined&&v!==''&&typeof v!=='boolean'&&Number.isFinite(Number(v))&&Number(v)>=0?Number(v):null;
+ const number=v=>v!==null&&v!==undefined&&String(v).trim()!==''&&typeof v!=='boolean'&&Number.isFinite(Number(v))&&Number(v)>=0?Number(v):null;
  const rnd=(v,n=1)=>v===null||!Number.isFinite(v)?null:Math.round(v*10**n)/10**n;
  const dayMinus=(d,n)=>new Date(Date.parse(d+'T12:00:00Z')-n*86400000).toISOString().slice(0,10);
  const sportOf=t=>{let k=String(t||'').toLowerCase().replace(/[-_]+/g,' ');return /mountain bik|\bmtb\b/.test(k)?'mtb':/running|trail run|treadmill|jog/.test(k)?'run':/swim/.test(k)?'swim':/cycling|biking|bike/.test(k)?'bike':null};
@@ -31,12 +31,13 @@ function coachCardioEvidence(records,asOf,kind,range,compare){
  const result=[];
  for(const sport of sports){
   const all=a.filter(x=>x.sport===sport),f=focus.filter(x=>x.sport===sport),last=f.at(-1),earlier=all.filter(x=>x.date<last.date&&x.type===last.type);
-  const prev=earlier.at(-1);
+  const priorDay=earlier.at(-1)?.date;
+  const prev=earlier.filter(x=>x.date===priorDay).sort((x,y)=>y.duration-x.duration)[0];
   // A candidate only, not a standardized test: same profile, roughly equal distance and HR.
   const comparable=earlier.filter(x=>x.distance>0&&last.distance>0&&x.hr!==null&&last.hr!==null&&Math.abs(x.distance-last.distance)<=Math.max(x.distance,last.distance)*.2&&Math.abs(x.hr-last.hr)<=5).at(-1);
   const estimates=new Map();for(const x of all.filter(x=>x.type===last.type&&x.date<=last.date&&x.vo!==null))estimates.set(x.date,x.vo);
   const vo=[...estimates.entries()];
-  const item={sport,latest:compact(last),previous:compact(prev),comparable:comparable?{date:comparable.date,km:rnd(comparable.distance/1000,2),min:rnd(comparable.duration/60,2),hr:comparable.hr,ascent_m:rnd(comparable.ascent,0),pace_sec_km:sport==='run'?rnd(comparable.duration*1000/comparable.distance,0):null}:null,vo2_days:vo.length,vo2_latest:vo.at(-1)||null,vo2_previous:vo.at(-2)||null,last7:volume(window(all,dayMinus(asOf,6),asOf)),last28:volume(window(all,dayMinus(asOf,27),asOf))};
+  const item={sport,latest:compact(last),previous:prev?Object.fromEntries(Object.entries(compact(prev)).filter(([k])=>['date','type','min','km','hr','vo2','ae','sec_per_km','sec_per_100m','kmh','ascent_m','power_w','swolf'].includes(k))):null,comparable:comparable?{date:comparable.date,km:rnd(comparable.distance/1000,2),min:rnd(comparable.duration/60,2),hr:comparable.hr,ascent_m:rnd(comparable.ascent,0),pace_sec_km:sport==='run'?rnd(comparable.duration*1000/comparable.distance,0):null}:null,vo2_days:vo.length,vo2_latest:vo.at(-1)||null,vo2_previous:vo.at(-2)||null,last7:volume(window(all,dayMinus(asOf,6),asOf)),last28:volume(window(all,dayMinus(asOf,27),asOf))};
   if(!daily){item.period=volume(window(all,range.start,range.end));item.prior_period=volume(window(all,compare.start,compare.end))}
   result.push(item);
  }
