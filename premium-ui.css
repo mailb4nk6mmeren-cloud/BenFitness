@@ -54,3 +54,5 @@ body[data-tab=today] header.bf-brand .version{font-size:12px;padding:5px 11px;ba
 
 /* Cardio completion: keep existing dashboard dimensions and real state. */
 .bf-workout-card[data-completion=garmin],.bf-workout-card[data-completion=local]{border-color:#526c2e;background:linear-gradient(130deg,#202a1a,#151716)}.bf-workout-card[data-completion=garmin] .bf-workout-copy h3,.bf-workout-card[data-completion=local] .bf-workout-copy h3{color:var(--accent)}.bf-cardio-completion{background:#202b19;border-color:#536b30}.bf-completion-heading{display:flex;align-items:center;gap:10px;color:var(--accent)}.bf-completion-heading h2{margin:0;color:#f5f5f7}.bf-cardio-completion p{margin:10px 0}.bf-cardio-review{border-color:#695b39}.bf-cardio-review .ul-card{margin:8px 0}
+
+.pf-followup-button{display:block;font-size:12px;padding:8px 12px;min-height:44px;margin:6px 0 12px;color:var(--accent);border:1px solid #495831;background:#20261b;border-radius:10px;text-align:left}
