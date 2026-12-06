@@ -52,7 +52,7 @@ function bfInitCard(){
  let newest=bfRecords.map(r=>r.synced_at).filter(Boolean).sort().at(-1);
  const imported=newest?Date.parse(newest):NaN;
  c.append(el('small',Number.isFinite(imported)?'Garmin: laatste serverimport '+new Date(imported).toLocaleString('nl-NL')+'. Meetmomenten kunnen ouder zijn.':'Garmin: geen serverimport zichtbaar.'));
- if(bfLoaded&&(!Number.isFinite(imported)||Date.now()-imported>3*3600000||imported>Date.now()+300000)){
+ if(bfLoaded&&(!Number.isFinite(imported)||Date.now()-imported>60*60000||imported>Date.now()+300000)){
   let warning=el('p','Garmin-import mogelijk verouderd. Laden uit de cloud betekent niet dat Garmin nieuwe metingen heeft aangeleverd.','empty');warning.setAttribute('role','status');c.append(warning)
  }
  c.append(el('small','Schemasynchronisatie heeft een eigen status onder Profiel. Automatische workoutupload: '+(bcSettings().enabled?'aan':'uit')+'.'));
@@ -65,7 +65,7 @@ let bfCoachImportAttempt=null;
 function bfGarminImportFresh(now=Date.now()){
  const stamps=bfRecords.map(r=>Date.parse(r.synced_at||'')).filter(t=>Number.isFinite(t)&&t<=now);
  const newest=stamps.length?Math.max(...stamps):null;
- return newest!==null&&now-newest<=3*3600000;
+ return newest!==null&&now-newest<=60*60000;
 }
 async function bfCoachPreflight(gen){
  const owner=bcOwner,current=()=>bfInitCurrent(gen,owner);
@@ -88,3 +88,44 @@ async function bfCoachPreflight(gen){
  if(!current())return {cancelled:true};
  return complete&&readOK&&bfGarminImportFresh()?{ok:true}:{ok:false,reason:'Garmin verversen is mislukt of onvolledig. De AI-coach kan verouderde of ontbrekende gegevens ontvangen.'};
 }
+
+/* Manual Smart Sync: one explicit request, account scoped; no AI request. */
+async function bfSmartSync(){
+ if(!bfToken||!bcOwner||bfBusy||bfInitRun||acBusy||bcRunning)return;
+ const gen=bfGeneration,owner=bcOwner,current=()=>bfInitCurrent(gen,owner);
+ bfBusy=true;bfMessage='Garmin synchroniseren…';bfRerender();
+ let result=null,readOK=false,message='';
+ try{
+  if(!await bcToken()){message='Sessie verlopen. Log opnieuw in.';return}if(!current())return;
+  bfCoachImportAttempt={owner,at:Date.now()};
+  const response=await fetch(bfURL+'/functions/v1/benfitness-garmin-import',{method:'POST',headers:bfHeaders(bfToken),body:'{}',cache:'no-store',signal:AbortSignal.timeout(120000)});
+  result=await response.json();
+  if(!current())return;
+  if(response.ok&&result.ok===true)message='Garmin-synchronisatie geslaagd. Nieuwe metingen zijn verwerkt voor zover Garmin ze beschikbaar heeft.';
+  else if(result.errorKind==='sync_cooldown')message='Garmin is kort geleden gesynchroniseerd of een synchronisatie loopt nog.';
+  else if(result.errorKind==='blocked')message='Garmin-synchronisatie gepauzeerd wegens toegangsbeperking.';
+  else message='Garmin-synchronisatie niet volledig geslaagd. Bestaande gegevens blijven beschikbaar.';
+  const retry=Date.parse(result.retryAt||'');
+  if(!result.ok&&Number.isFinite(retry)&&retry>Date.now())message+=' Volgende poging mogelijk vanaf '+new Date(retry).toLocaleString('nl-NL')+'.';
+ }catch(e){if(current())message='Garmin tijdelijk niet bereikbaar. Bestaande gegevens blijven beschikbaar.'}
+ finally{
+  if(current()){
+   try{await bfRead(bfToken,gen);readOK=current()}catch{}
+   if(current()){
+    if(readOK)bfInitState.garmin={status:'ok',at:new Date().toISOString()};
+    bfMessage=message+(readOK?'':' Cloudgegevens konden niet opnieuw worden geladen.');
+    bfBusy=false;bfRerender();
+   }
+  }
+ }
+}
+const bfSmartOriginalConnection=bfConnection;
+bfConnection=function(){
+ const c=bfSmartOriginalConnection();
+ if(bfToken){
+  const button=btn(bfBusy?'Gegevens laden…':'Garmin nu synchroniseren',bfSmartSync,'primary full');
+  button.disabled=bfBusy||!!bfInitRun||acBusy||bcRunning;
+  c.append(button,el('small','Smart Sync: activiteiten en Body Battery elke 30 minuten van 06.00 tot 23.00 uur. Handmatig synchroniseren haalt Garmin-data op; Vernieuwen leest alleen de cloud. Garmin kan nieuwe metingen met vertraging aanleveren.'));
+ }
+ return c;
+};
