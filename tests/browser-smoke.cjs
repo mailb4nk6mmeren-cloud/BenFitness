@@ -5,7 +5,7 @@ const http=require('node:http');
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const root=path.resolve(__dirname,'..');
-const files=new Set(['index.html','performance.js','data-init.js','plan-sync.js','activity-model.js','activity-log.js','training-experience.js','recovery.js','body-composition.js','personal-coach.js','premium-ui.css','premium-ui.js','cardio-completion.js','exercise-art-1.js','exercise-art-2.js','exercise-art-3.js','exercise-photos.js','EXERCISE-ART-LICENSE.md','sw.js','manifest.webmanifest','icon.png']);
+const files=new Set(['index.html','performance.js','data-init.js','plan-sync.js','activity-model.js','activity-log.js','training-experience.js','recovery.js','body-composition.js','personal-coach.js','premium-ui.css','premium-ui.js','cardio-completion.js','performance-followup.js','exercise-art-1.js','exercise-art-2.js','exercise-art-3.js','exercise-photos.js','EXERCISE-ART-LICENSE.md','sw.js','manifest.webmanifest','icon.png']);
 const types={'.css':'text/css; charset=utf-8','.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.png':'image/png','.webmanifest':'application/manifest+json','.md':'text/plain; charset=utf-8'};
 const server=http.createServer(async(req,res)=>{try{let p=new URL(req.url,'http://localhost').pathname.slice(1)||'index.html';if(!files.has(p)){res.writeHead(404);res.end();return}let bytes=await fs.readFile(path.join(root,p));res.writeHead(200,{'Content-Type':types[path.extname(p)]||'application/octet-stream'});res.end(bytes)}catch{res.writeHead(500);res.end()}});
 (async()=>{
@@ -216,10 +216,10 @@ const server=http.createServer(async(req,res)=>{try{let p=new URL(req.url,'http:
   if(p.includes('/rest/v1/benfitness_goal_versions'))return json([{id:'fixture-goal',created_at:'2026-12-02T07:00:00Z',profile:{weight:78.2,target_weight:80}}]);
   if(p.endsWith('/rest/v1/benfitness_coach_memory')){
    const method=route.request().method();
-   if(method==='POST'){let b=route.request().postDataJSON();assert.equal(b.user_id,owner);memoryRows.unshift({...b,id:'fixture-memory-'+memoryRows.length,state:'open',outcome:'',updated_at:new Date().toISOString()});return json([])}
-   if(method==='PATCH'){let id=u.searchParams.get('id').slice(3),b=route.request().postDataJSON();memoryRows=memoryRows.map(x=>x.id===id?{...x,...b}:x);return json([])}
+   if(method==='POST'){let b=route.request().postDataJSON();assert.equal(b.user_id,owner);const item={state:'open',outcome:'',...b,id:b.id||'fixture-memory-'+memoryRows.length,updated_at:new Date().toISOString()};memoryRows.unshift(item);return json(route.request().headers().prefer==='return=representation'?[item]:[])}
+   if(method==='PATCH'){let id=u.searchParams.get('id').slice(3),b=route.request().postDataJSON();memoryRows=memoryRows.map(x=>x.id===id?{...x,...b}:x);return json(route.request().headers().prefer==='return=representation'?memoryRows.filter(x=>x.id===id):[])}
    if(method==='DELETE'){let id=u.searchParams.get('id').slice(3);memoryRows=memoryRows.filter(x=>x.id!==id);return json([])}
-   assert.equal(u.searchParams.get('user_id'),'eq.'+owner);return json(memoryRows)
+   assert.equal(u.searchParams.get('user_id'),'eq.'+owner);return json(u.searchParams.has('id')?memoryRows.filter(x=>x.id===u.searchParams.get('id').slice(3)):memoryRows)
   }
   if(p.endsWith('/rest/v1/benfitness_coach_reports')&&u.searchParams.get('kind')==='eq.chat')return json(chatRows);
   if(p.includes('/rest/v1/benfitness_coach_reports'))return json([{id:'fixture-report',kind:'day',status:'completed',started_at:'2026-12-02T07:00:00Z',period_start:'2026-12-02',period_end:'2026-12-02',report:'Fixture report'}]);
@@ -392,6 +392,26 @@ const server=http.createServer(async(req,res)=>{try{let p=new URL(req.url,'http:
  page.once('dialog',d=>d.accept());await pc.getByRole('button',{name:'Verwijder geheugenitem',exact:true}).click();await pc.getByText('Geheugenitem verwijderd.',{exact:true}).waitFor();assert.equal(memoryRows.length,0);
  await pc.getByRole('button',{name:'Sluiten',exact:true}).click();
  console.log('PASS coach chat consent, no automatic paid calls, persistent memory, action follow-up, text safety and chat deletion');
+ await page.evaluate(()=>{const report={id:'fixture-advanced',kind:'day',status:'completed',period_end:'2026-12-06',report:'## Jouw coachadvies\nKern.\n## Training & progressie\nKracht.\n## Conditie & duurvermogen\nVergelijk tempo en hartslag.\n## Jouw acties\n- Loop rustig en registreer hartslag.'};const old=acSections('## Jouw coachadvies\nKern.\n## Training & progressie\nKracht.');if(old.length!==2)throw Error('Legacy parser');window.__pfReport=report;const e=acReportView(report,false);e.id='fixture-advanced-report';app.append(e)});
+ const review=page.locator('#fixture-advanced-report');assert.equal(await review.getByText('Conditie & duurvermogen',{exact:true}).count(),1);
+ await review.getByRole('button',{name:'Opvolging registreren',exact:true}).click();
+ let pf=page.getByRole('dialog',{name:'Advies opvolgen uit rapport'});await pf.getByText('Nog geen opvolging voor dit advies.',{exact:true}).waitFor();
+ await pf.getByLabel('Status',{exact:true}).selectOption('adapted');
+ await pf.getByLabel('Resultaat / terugkoppeling',{exact:true}).fill('Kortere duur gekozen');
+ page.once('dialog',d=>d.dismiss());await pf.getByRole('button',{name:'Opslaan in coachgeheugen',exact:true}).click();assert.equal(memoryRows.length,0);
+ page.once('dialog',d=>d.accept());await pf.getByRole('button',{name:'Opslaan in coachgeheugen',exact:true}).click();
+ await pf.getByText('Adviesopvolging opgeslagen. Geen AI-aanvraag uitgevoerd.',{exact:true}).waitFor();
+ assert.equal(memoryRows.length,1);assert.equal(memoryRows[0].state,'done');assert.equal(memoryRows[0].outcome,'Aangepast uitgevoerd: Kortere duur gekozen');assert.equal(requests.length,3);
+ await pf.getByRole('button',{name:'Sluiten',exact:true}).click();
+ await review.getByRole('button',{name:'Opvolging registreren',exact:true}).click();pf=page.getByRole('dialog',{name:'Advies opvolgen uit rapport'});
+ await pf.getByText('Eerder opgeslagen opvolging geladen.',{exact:true}).waitFor();assert.equal(await pf.getByLabel('Status',{exact:true}).inputValue(),'adapted');
+ await pf.getByLabel('Status',{exact:true}).selectOption('dismissed');await pf.getByLabel('Resultaat / terugkoppeling',{exact:true}).fill('Nieuwe keuze');
+ page.once('dialog',d=>d.accept());await pf.getByRole('button',{name:'Opslaan in coachgeheugen',exact:true}).click();
+ await pf.getByText('Adviesopvolging opgeslagen. Geen AI-aanvraag uitgevoerd.',{exact:true}).waitFor();assert.equal(memoryRows.length,1);assert.equal(memoryRows[0].state,'dismissed');assert.equal(requests.length,3);
+ await pf.getByRole('button',{name:'Sluiten',exact:true}).click();
+ await page.evaluate(()=>{document.getElementById('fixture-advanced-report')?.remove();delete window.__pfReport});memoryRows=[];
+ console.log('PASS cardio report section, explicit follow-up, adapted status, stable record, no paid AI and legacy reports');
+
  await page.getByRole('button',{name:'Profiel',exact:true}).click();
  smartFixture={ok:true,mode:'smart',results:[{kind:'activity',ok:true,count:1}],tokenSource:'cache'};
  await page.getByRole('button',{name:'Garmin nu synchroniseren',exact:true}).click();

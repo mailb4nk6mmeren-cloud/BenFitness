@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {compactPerformanceComparisons} from '../server/performance-comparisons.mjs';
+const a={name:'Bench',mode:'load',sets:3,reps:24,volume:1800,sessions:1,best_kg:80,best_reps_at_kg:8,e1rm:101,mean_rir:0,rir_count:3};
+const source={exercise_comparisons:Array.from({length:12},(_,i)=>({name:'Exercise '+i,mode:'load',current:{...a},prior:i===0?null:{...a,volume:0,mean_rir:null}}))};
+const expected=JSON.stringify(source.exercise_comparisons);assert.equal(compactPerformanceComparisons(source),true);
+assert.equal(source.exercise_comparisons.length,12);
+const restore=v=>v==null?v:Object.fromEntries(source.exercise_comparison_tuple_order.map((k,i)=>[k,v[i]]));
+const restored=source.exercise_comparisons.map(x=>({...x,current:restore(x.current),prior:restore(x.prior)}));
+assert.equal(JSON.stringify(restored),expected);
+assert.equal(compactPerformanceComparisons(source),false);
+const changed={exercise_comparisons:[{current:{a:1},prior:{b:2}}]};assert.equal(compactPerformanceComparisons(changed),false);
+console.log('PASS lossless comparison tuples, nulls and all twelve exercise records');
