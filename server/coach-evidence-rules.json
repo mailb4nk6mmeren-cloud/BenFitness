@@ -1,68 +1,265 @@
 {
-  "version": "9.2-A1",
-  "scope": "Evidence-informed coaching, not medical care. No automatic personalized prescriptions.",
+  "version": "9.3.0-evidence-2026-12-06",
+  "scope": "Curated evidence summaries, not full-text literature or medical care. Retrieval excludes pending corrections. Review manually before updating; no dynamic internet access.",
   "rules": [
     {
+      "id": "E01",
       "domain": "strength",
-      "source": "ACSM 2026",
+      "source": "ACSM 2026 · krachttraining",
       "url": "https://pubmed.ncbi.nlm.nih.gov/41843416/",
-      "rule": "Meerdere sets en progressie; spierfalen niet vereist. Individualiseer volume; gezonde volwassenen, geen blessurevrijgave.",
+      "type": "Richtlijn / review van reviews",
+      "tags": [
+        "kracht",
+        "hypertrofie",
+        "volume",
+        "sets",
+        "overload",
+        "spiergroei"
+      ],
+      "rule": "Meerdere sets en progressie ondersteunen hypertrofie; spierfalen niet vereist. Exact optimaal volume/RIR verschilt; gezonde volwassenen.",
+      "status": "active",
       "verified": "2026-12-06"
     },
     {
+      "id": "E02",
       "domain": "hybrid",
-      "source": "Schumann et al. 2022",
+      "source": "Schumann et al. 2022 · concurrent training",
       "url": "https://pubmed.ncbi.nlm.nih.gov/34757594/",
-      "rule": "Kracht en duur zijn doorgaans verenigbaar; timing kan explosieve kracht beïnvloeden. Geen causale conclusie uit kalenderdagen.",
+      "type": "Systematische review/meta-analyse",
+      "tags": [
+        "hybrid",
+        "hybride",
+        "kracht",
+        "cardio",
+        "beentraining",
+        "planning",
+        "timing"
+      ],
+      "rule": "Kracht en duur zijn doorgaans verenigbaar; explosieve kracht kan bij dezelfde sessie minder toenemen. Geen causale conclusie uit kalenderdagen.",
+      "status": "active",
       "verified": "2026-12-06"
     },
     {
+      "id": "E03",
       "domain": "cardio",
-      "source": "INTERLIVE 2022",
+      "source": "INTERLIVE 2022 · VO₂ max wearables",
       "url": "https://pubmed.ncbi.nlm.nih.gov/35072942/",
-      "rule": "Wearable VO2 is een schatting; vergelijkbare omstandigheden en meerdere meetdagen nodig.",
-      "verified": "2026-12-06"
+      "type": "Systematische review/meta-analyse",
+      "tags": [
+        "vo2",
+        "vo₂",
+        "wearable",
+        "horloge",
+        "conditie"
+      ],
+      "rule": "Wearable VO₂ is een schatting, geen laboratoriummeting. Correctie gepubliceerd; hercontrole van volledige correctie vereist.",
+      "status": "pending_correction",
+      "verified": "2026-12-06",
+      "correction_url": "https://pubmed.ncbi.nlm.nih.gov/42867627/"
     },
     {
+      "id": "E04",
       "domain": "cardio",
-      "source": "Garmin Training Effect",
+      "source": "Garmin · Training Effect",
       "url": "https://www8.garmin.com/manuals/webhelp/forerunner245/EN-US/GUID-7275629E-743A-4658-A284-C84F42A66AE5.html",
-      "rule": "Training Effect beschrijft geschatte prikkel, geen bewezen adaptatie.",
+      "type": "Technische documentatie",
+      "tags": [
+        "garmin",
+        "training",
+        "effect",
+        "aeroob",
+        "anaerobe",
+        "zones"
+      ],
+      "rule": "Training Effect beschrijft geschatte trainingsprikkel, geen gemeten adaptatie; gebruik met daadwerkelijke zoneverdeling.",
+      "status": "active",
       "verified": "2026-12-06"
     },
     {
+      "id": "E05",
       "domain": "complaint",
-      "source": "JOSPT 2025",
+      "source": "JOSPT 2025 · schouderklachten",
       "url": "https://pubmed.ncbi.nlm.nih.gov/40165544/",
-      "rule": "Individuele actieve aanpak bij klinisch beoordeelde klachten; geen diagnose via logboek, adviseer beoordeling bij aanhoudende klachten.",
+      "type": "Klinische richtlijn",
+      "tags": [
+        "schouder",
+        "shoulder",
+        "pijn",
+        "borst",
+        "press",
+        "pees",
+        "rotator",
+        "cuff",
+        "fysiotherapie"
+      ],
+      "rule": "Actieve individuele revalidatie bij klinisch beoordeelde rotator-cuffklachten; geen diagnose via logboek. Aanhoudende klachten: beoordeling.",
+      "status": "active",
       "verified": "2026-12-06"
     },
     {
+      "id": "E06",
       "domain": "nutrition",
-      "source": "Iraki et al. 2019",
+      "source": "Iraki et al. 2019 · bodybuildingvoeding",
       "url": "https://pubmed.ncbi.nlm.nih.gov/31247944/",
-      "rule": "1,6–2,2 g/kg/dag als algemene bodybuildingreferentie; conservatiever surplus bij ervaren sporters, geen berekend onderhoud zonder data.",
+      "type": "Narratieve review",
+      "tags": [
+        "voeding",
+        "eiwit",
+        "protein",
+        "bulk",
+        "aankomen",
+        "gewicht",
+        "spiergroei"
+      ],
+      "rule": "Algemene referentie 1,6–2,2 g eiwit/kg/dag bij bodybuilding; geen gemeten inname of individuele onderhoudsbehoefte.",
+      "status": "active",
       "verified": "2026-12-06"
     },
     {
+      "id": "E07",
       "domain": "recovery",
-      "source": "Saw et al. 2016",
+      "source": "Saw et al. 2016 · herstelmonitoring",
       "url": "https://pubmed.ncbi.nlm.nih.gov/26423706/",
-      "rule": "Subjectieve registratie aanvullen met objectieve gegevens, geen veiligheidsscore.",
+      "type": "Systematische review",
+      "tags": [
+        "herstel",
+        "vermoeid",
+        "energie",
+        "stress",
+        "checkin",
+        "readiness",
+        "body",
+        "battery"
+      ],
+      "rule": "Subjectieve herstelregistraties zijn waardevol naast objectieve data; geen medische trainingsvrijgave of diagnose.",
+      "status": "active",
       "verified": "2026-12-06"
     },
     {
+      "id": "E08",
       "domain": "sleep",
-      "source": "Walsh et al. 2021",
+      "source": "Walsh et al. 2021 · slaap bij sporters",
       "url": "https://bjsm.bmj.com/content/55/7/356",
-      "rule": "Individualiseer slaapbehoefte; kijk naar trends en ervaren herstel.",
+      "type": "Review/expertconsensus",
+      "tags": [
+        "slaap",
+        "sleep",
+        "slaapduur",
+        "nachtrust"
+      ],
+      "rule": "Individualiseer slaapbehoefte; kijk naar trends, ervaren herstel en trainingsplanning; één score is onvoldoende.",
+      "status": "active",
       "verified": "2026-12-06"
     },
     {
+      "id": "E09",
       "domain": "motivation",
-      "source": "Need support meta-analysis",
-      "url": "https://research.rug.nl/en/publications/basic-psychological-need-support-need-satisfaction-and-autonomous/",
-      "rule": "Autonomie ondersteunen, haalbare procesdoelen, geen druk; associaties niet causaal interpreteren.",
+      "source": "Liu et al. · motivatie en coachrelatie",
+      "url": "https://doi.org/10.1177/17479541251400621",
+      "type": "Systematische review/meta-analyse",
+      "tags": [
+        "motivatie",
+        "discipline",
+        "stagnatie",
+        "mentale",
+        "procesdoel",
+        "gedrag"
+      ],
+      "rule": "Autonomie, competentie en verbondenheid hangen samen met motivatie; associaties, geen bewezen individueel effect.",
+      "status": "active",
+      "verified": "2026-12-06"
+    },
+    {
+      "id": "E10",
+      "domain": "strength",
+      "source": "Robinson et al. 2024 · nabijheid spierfalen",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/38970765/",
+      "type": "Meta-regressie",
+      "tags": [
+        "rir",
+        "spierfalen",
+        "failure",
+        "reps",
+        "herhalingen",
+        "inspanning"
+      ],
+      "rule": "Dichter bij falen hangt samen met hypertrofie; RIR is geschat en exact optimum onzeker. Niet tot falen verplichten, zeker niet bij pijn.",
+      "status": "active",
+      "verified": "2026-12-06"
+    },
+    {
+      "id": "E11",
+      "domain": "nutrition",
+      "source": "Helms et al. 2023 · energieoverschot",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/37914977/",
+      "type": "Kleine interventiestudie",
+      "tags": [
+        "calorie",
+        "calorieën",
+        "surplus",
+        "overschot",
+        "bulk",
+        "gewichtstoename",
+        "aankomen"
+      ],
+      "rule": "Snellere gewichtstoename ging vooral samen met meer huidplooidikte; 17 completers, 8 weken. Geen universeel optimaal surplus.",
+      "status": "active",
+      "verified": "2026-12-06"
+    },
+    {
+      "id": "E12",
+      "domain": "cardio",
+      "source": "Training intensity distribution · 2025",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/39888556/",
+      "type": "Systematische review/netwerkmeta-analyse",
+      "tags": [
+        "hardlopen",
+        "run",
+        "zwemmen",
+        "swim",
+        "mtb",
+        "bike",
+        "duurtraining",
+        "zone",
+        "tempo",
+        "intensiteit",
+        "conditie"
+      ],
+      "rule": "Bij getrainde duursporters geen duidelijk verschil VO₂max/tijdrit tussen polair en piramidaal volgens HR-zones. Geen verplichte 80/20-regel.",
+      "status": "active",
+      "verified": "2026-12-06"
+    },
+    {
+      "id": "E13",
+      "domain": "recovery",
+      "source": "HRV-gestuurde duurtraining · 2021",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/34489178/",
+      "type": "Systematische review/meta-analyse",
+      "tags": [
+        "hrv",
+        "hartslagvariabiliteit",
+        "herstel",
+        "readiness"
+      ],
+      "rule": "HRV-sturing mogelijk gunstig voor submaximale parameters; bewijs voor prestatie/VO₂peak onzeker. Gebruik baseline en klachten, geen eenmalige drempel.",
+      "status": "active",
+      "verified": "2026-12-06"
+    },
+    {
+      "id": "E14",
+      "domain": "nutrition",
+      "source": "Creatine en lichaamssamenstelling · 2024",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/39074168/",
+      "type": "Systematische review/meta-analyse",
+      "tags": [
+        "creatine",
+        "supplement",
+        "water",
+        "vetvrije",
+        "massa"
+      ],
+      "rule": "Creatine plus krachttraining kan vetvrije massa verhogen bij volwassenen <50; vetvrije massa omvat vocht, geen bewijs van individuele spiergroei.",
+      "status": "active",
       "verified": "2026-12-06"
     }
   ]

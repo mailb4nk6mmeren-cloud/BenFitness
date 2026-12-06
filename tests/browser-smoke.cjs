@@ -5,7 +5,7 @@ const http=require('node:http');
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const root=path.resolve(__dirname,'..');
-const files=new Set(['index.html','performance.js','data-init.js','plan-sync.js','activity-model.js','activity-log.js','training-experience.js','recovery.js','body-composition.js','personal-coach.js','premium-ui.css','premium-ui.js','cardio-completion.js','performance-followup.js','exercise-art-1.js','exercise-art-2.js','exercise-art-3.js','exercise-photos.js','EXERCISE-ART-LICENSE.md','sw.js','manifest.webmanifest','icon.png']);
+const files=new Set(['index.html','performance.js','data-init.js','plan-sync.js','activity-model.js','activity-log.js','training-experience.js','recovery.js','body-composition.js','personal-coach.js','premium-ui.css','premium-ui.js','cardio-completion.js','performance-followup.js','evidence-sources.js','exercise-art-1.js','exercise-art-2.js','exercise-art-3.js','exercise-photos.js','EXERCISE-ART-LICENSE.md','sw.js','manifest.webmanifest','icon.png']);
 const types={'.css':'text/css; charset=utf-8','.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.png':'image/png','.webmanifest':'application/manifest+json','.md':'text/plain; charset=utf-8'};
 const server=http.createServer(async(req,res)=>{try{let p=new URL(req.url,'http://localhost').pathname.slice(1)||'index.html';if(!files.has(p)){res.writeHead(404);res.end();return}let bytes=await fs.readFile(path.join(root,p));res.writeHead(200,{'Content-Type':types[path.extname(p)]||'application/octet-stream'});res.end(bytes)}catch{res.writeHead(500);res.end()}});
 (async()=>{
@@ -411,6 +411,13 @@ const server=http.createServer(async(req,res)=>{try{let p=new URL(req.url,'http:
  await pf.getByRole('button',{name:'Sluiten',exact:true}).click();
  await page.evaluate(()=>{document.getElementById('fixture-advanced-report')?.remove();delete window.__pfReport});memoryRows=[];
  console.log('PASS cardio report section, explicit follow-up, adapted status, stable record, no paid AI and legacy reports');
+ await page.evaluate(()=>{const report={id:'fixture-evidence',kind:'day',status:'completed',period_end:'2026-12-06',report:'## Jouw coachadvies\nMeer sets [E01].\n## Jouw acties\n- Registreer je sets.\n## Wetenschappelijke bronnen\n- [E01] ACSM 2026 · krachttraining — https://pubmed.ncbi.nlm.nih.gov/41843416/\n- [E01] ACSM 2026 · krachttraining — https://evil.invalid/\n- [E03] INTERLIVE 2022 · VO₂ max wearables — https://pubmed.ncbi.nlm.nih.gov/35072942/'};const root=acReportView(report,false);root.id='fixture-evidence-report';app.append(root);const chat=bfEvidenceChatBody('Antwoord [E01].\n## Wetenschappelijke bronnen\n- [E01] ACSM 2026 · krachttraining — https://pubmed.ncbi.nlm.nih.gov/41843416/');chat.id='fixture-evidence-chat';app.append(chat)});
+ const ev=page.locator('#fixture-evidence-report');await ev.getByText('Wetenschappelijke bronnen',{exact:true}).click();
+ assert.equal(await ev.locator('.bf-evidence-sources a').count(),1);assert.equal(await ev.locator('.bf-evidence-sources a').getAttribute('href'),'https://pubmed.ncbi.nlm.nih.gov/41843416/');
+ assert.equal(await page.locator('#fixture-evidence-chat a').count(),1);
+ await page.evaluate(()=>{document.getElementById('fixture-evidence-report')?.remove();document.getElementById('fixture-evidence-chat')?.remove()});
+ assert.equal(requests.length,3);console.log('PASS evidence report links, rejected unknown URL, pending correction exclusion and chat display');
+
 
  await page.getByRole('button',{name:'Profiel',exact:true}).click();
  smartFixture={ok:true,mode:'smart',results:[{kind:'activity',ok:true,count:1}],tokenSource:'cache'};
