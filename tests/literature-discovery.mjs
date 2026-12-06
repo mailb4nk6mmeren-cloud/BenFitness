@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {publicReviewQueries,reviewCandidate,mergeReviewCandidates,discoverLiterature,fetchOpenFullText} from '../server/literature-discovery.mjs';
+const now=new Date('2026-12-06T00:00:00Z');
+const lib={version:'fixture',rules:[{id:'E01',domain:'strength',url:'https://pubmed.ncbi.nlm.nih.gov/123/'},{id:'E02',domain:'cardio',url:'https://garmin.com/manual'},{id:'E03',domain:'cardio',url:'https://pmc.ncbi.nlm.nih.gov/articles/PMC999/'}]};
+const row={id:'123',source:'MED',title:'Known study',pmcid:'PMC123',isOpenAccess:'Y',commentCorrectionList:{commentCorrection:[{type:'ErratumIn',id:'456'}]}};
+const other={...row,id:'999',pmcid:'PMC999'},fresh={...row,id:'567',pmcid:'PMC567',title:'New <script>\n study'};
+assert.equal(publicReviewQueries(now).length,7);assert.ok(publicReviewQueries(now).every(x=>x.query.includes('FIRST_PDATE:[2026-09-07 TO 2026-12-06]')));
+assert.equal(reviewCandidate({...fresh,source:'PPR'},'strength'),null);assert.equal(reviewCandidate(fresh,'strength').status,'pending_review');
+assert.equal(reviewCandidate({...fresh,isOpenAccess:'N'},'strength').full_text,null);
+assert.deepEqual(mergeReviewCandidates([['strength',[row,other,fresh]],['cardio',[fresh]]],lib).map(x=>x.pmid),['567']);
+const requests=[];const mock=async(url)=>{requests.push(url.href);assert.equal(url.hostname,'www.ebi.ac.uk');const q=url.searchParams.get('query');return {ok:true,json:async()=>({resultList:{result:q.startsWith('EXT_ID:')?[row]:q.startsWith('PMCID:')?[other]:[row,fresh]}})}};
+const result=await discoverLiterature(lib,now,mock,async()=>{});assert.equal(result.candidates.length,1);assert.equal(result.corrections[0].status,'review_required');assert.equal(result.corrections[1].status,'manual_check_required');assert.equal(result.failures.length,0);assert.equal(requests.length,9);
+await assert.rejects(()=>fetchOpenFullText('../bad',mock),/Invalid PMC/);
+await assert.rejects(()=>fetchOpenFullText('PMC123',async()=>({ok:true,json:async()=>({resultList:{result:[{...row,isOpenAccess:'N'}]}})})),/Open access not confirmed/);
+const limited=await discoverLiterature(lib,now,async()=>({ok:false,status:503}),async()=>{});assert.equal(limited.failures.length,7);assert.equal(limited.corrections[0].status,'lookup_failed');
+console.log('PASS review discovery, fixed date windows, pending status, corrections, OA checks, dedup and explicit failures');
