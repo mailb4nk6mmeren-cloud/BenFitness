@@ -1,0 +1,69 @@
+{
+  "version": "9.2-A1",
+  "scope": "Evidence-informed coaching, not medical care. No automatic personalized prescriptions.",
+  "rules": [
+    {
+      "domain": "strength",
+      "source": "ACSM 2026",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/41843416/",
+      "rule": "Meerdere sets en progressie; spierfalen niet vereist. Individualiseer volume; gezonde volwassenen, geen blessurevrijgave.",
+      "verified": "2026-12-06"
+    },
+    {
+      "domain": "hybrid",
+      "source": "Schumann et al. 2022",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/34757594/",
+      "rule": "Kracht en duur zijn doorgaans verenigbaar; timing kan explosieve kracht beïnvloeden. Geen causale conclusie uit kalenderdagen.",
+      "verified": "2026-12-06"
+    },
+    {
+      "domain": "cardio",
+      "source": "INTERLIVE 2022",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/35072942/",
+      "rule": "Wearable VO2 is een schatting; vergelijkbare omstandigheden en meerdere meetdagen nodig.",
+      "verified": "2026-12-06"
+    },
+    {
+      "domain": "cardio",
+      "source": "Garmin Training Effect",
+      "url": "https://www8.garmin.com/manuals/webhelp/forerunner245/EN-US/GUID-7275629E-743A-4658-A284-C84F42A66AE5.html",
+      "rule": "Training Effect beschrijft geschatte prikkel, geen bewezen adaptatie.",
+      "verified": "2026-12-06"
+    },
+    {
+      "domain": "complaint",
+      "source": "JOSPT 2025",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/40165544/",
+      "rule": "Individuele actieve aanpak bij klinisch beoordeelde klachten; geen diagnose via logboek, adviseer beoordeling bij aanhoudende klachten.",
+      "verified": "2026-12-06"
+    },
+    {
+      "domain": "nutrition",
+      "source": "Iraki et al. 2019",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/31247944/",
+      "rule": "1,6–2,2 g/kg/dag als algemene bodybuildingreferentie; conservatiever surplus bij ervaren sporters, geen berekend onderhoud zonder data.",
+      "verified": "2026-12-06"
+    },
+    {
+      "domain": "recovery",
+      "source": "Saw et al. 2016",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/26423706/",
+      "rule": "Subjectieve registratie aanvullen met objectieve gegevens, geen veiligheidsscore.",
+      "verified": "2026-12-06"
+    },
+    {
+      "domain": "sleep",
+      "source": "Walsh et al. 2021",
+      "url": "https://bjsm.bmj.com/content/55/7/356",
+      "rule": "Individualiseer slaapbehoefte; kijk naar trends en ervaren herstel.",
+      "verified": "2026-12-06"
+    },
+    {
+      "domain": "motivation",
+      "source": "Need support meta-analysis",
+      "url": "https://research.rug.nl/en/publications/basic-psychological-need-support-need-satisfaction-and-autonomous/",
+      "rule": "Autonomie ondersteunen, haalbare procesdoelen, geen druk; associaties niet causaal interpreteren.",
+      "verified": "2026-12-06"
+    }
+  ]
+}
