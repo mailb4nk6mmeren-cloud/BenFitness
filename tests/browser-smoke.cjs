@@ -5,8 +5,8 @@ const http=require('node:http');
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const root=path.resolve(__dirname,'..');
-const files=new Set(['index.html','performance.js','data-init.js','plan-sync.js','activity-model.js','activity-log.js','training-experience.js','recovery.js','body-composition.js','personal-coach.js','exercise-art-1.js','exercise-art-2.js','exercise-art-3.js','exercise-photos.js','EXERCISE-ART-LICENSE.md','sw.js','manifest.webmanifest','icon.png']);
-const types={'.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.png':'image/png','.webmanifest':'application/manifest+json','.md':'text/plain; charset=utf-8'};
+const files=new Set(['index.html','performance.js','data-init.js','plan-sync.js','activity-model.js','activity-log.js','training-experience.js','recovery.js','body-composition.js','personal-coach.js','premium-ui.css','premium-ui.js','exercise-art-1.js','exercise-art-2.js','exercise-art-3.js','exercise-photos.js','EXERCISE-ART-LICENSE.md','sw.js','manifest.webmanifest','icon.png']);
+const types={'.css':'text/css; charset=utf-8','.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.png':'image/png','.webmanifest':'application/manifest+json','.md':'text/plain; charset=utf-8'};
 const server=http.createServer(async(req,res)=>{try{let p=new URL(req.url,'http://localhost').pathname.slice(1)||'index.html';if(!files.has(p)){res.writeHead(404);res.end();return}let bytes=await fs.readFile(path.join(root,p));res.writeHead(200,{'Content-Type':types[path.extname(p)]||'application/octet-stream'});res.end(bytes)}catch{res.writeHead(500);res.end()}});
 (async()=>{
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -20,6 +20,37 @@ const server=http.createServer(async(req,res)=>{try{let p=new URL(req.url,'http:
   await page.goto(url);await page.getByRole('heading',{name:'Vandaag',exact:true}).waitFor();
   assert.equal(await page.locator('#nav button').count(),5);
   assert.equal(await page.evaluate(()=>Object.keys(state.logs).length),0);
+  // Premium UI: photo asset decodes locally, actual navigation, no fake account state.
+  assert.equal(await page.locator('.bf-brand h1').innerText(),'BenFitness/');
+  assert.equal(await page.locator('.bf-brand-subtitle').innerText(),'AI Coaching · Garmin Smart Sync');
+  assert.equal(await page.locator('.bf-sync-card').getAttribute('data-state'),'unknown');
+  assert.match(await page.locator('.bf-sync-card').innerText(),/Inloggen/);
+  assert.equal(await page.locator('.bf-quick-actions button').count(),3);
+  assert.equal(await page.locator('.bf-workout-card').count(),1);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2),false,'Premium dashboard horizontal overflow');
+  const decoded=await page.evaluate(async()=>{const v=getComputedStyle(document.documentElement).getPropertyValue('--bf-iron-image').trim();const src=v.slice(v.indexOf('data:'),v.lastIndexOf('"'));const im=new Image();im.src=src;await im.decode();return [im.naturalWidth,im.naturalHeight]});
+  assert.equal(decoded[0],210);assert.ok(decoded[1]>300);
+  const statuses=await page.evaluate(()=>{const now=Date.parse('2026-12-06T09:00:00Z'),base={signedIn:true,loaded:true,records:[{synced_at:'2026-12-06T08:30:00Z'}],now};return [bfPremiumSyncSummary(base),bfPremiumSyncSummary({...base,now:now+3600000}),bfPremiumSyncSummary({...base,loadStatus:'error'}),bfPremiumSyncSummary({...base,online:false}),bfPremiumSyncSummary({...base,records:[]})]});
+  assert.equal(statuses[0].state,'recent');assert.match(statuses[0].detail,/Vandaag om 09:30/);assert.equal(statuses[1].state,'stale');assert.equal(statuses[2].state,'stale');assert.match(statuses[3].detail,/offline/);assert.equal(statuses[4].state,'unknown');
+  await page.getByRole('button',{name:'Bekijk Garmin-status en synchronisatie',exact:true}).click();
+  await page.getByRole('heading',{name:'Profiel',exact:true}).waitFor();
+  await page.getByRole('button',{name:'Vandaag',exact:true}).click();
+  await page.locator('.bf-quick-actions').getByRole('button',{name:'Schema',exact:true}).click();
+  await page.getByRole('heading',{name:'Schema aanpassen',exact:true}).waitFor();
+  await page.getByRole('button',{name:'Vandaag',exact:true}).click();
+  await page.locator('.bf-quick-actions').getByRole('button',{name:'Voortgang',exact:true}).click();
+  assert.equal(await page.evaluate(()=>tab),'history');
+  await page.getByRole('button',{name:'Vandaag',exact:true}).click();
+  const actual=await page.evaluate(()=>{const d=localDate(),i=(new Date(d+'T12:00:00').getDay()+6)%7;return (state.logs[d+'|'+i]||state.plan[i]).name});
+  assert.equal(await page.locator('.bf-workout-copy h2').innerText(),actual);
+  await page.locator('.bf-workout-action').click();
+  assert.equal(await page.evaluate(()=>tab),'train');
+  await page.getByRole('button',{name:'Vandaag',exact:true}).click();
+  await page.locator('.bf-quick-actions').getByRole('button',{name:'Trainingen',exact:true}).click();
+  assert.equal(await page.evaluate(()=>tab),'train');
+  await page.getByRole('button',{name:'Vandaag',exact:true}).click();
+  console.log('PASS premium dashboard artwork, true sync states, actual plan and all navigation actions');
+
   await page.getByRole('button',{name:'Training',exact:true}).click();
   await page.evaluate(()=>{date='2026-11-30';day=0;render()});
   await page.getByRole('heading',{name:'Barbell bench press',exact:true}).waitFor();
