@@ -1,5 +1,5 @@
 {
-  "version": "9.3.0-evidence-2026-12-06",
+  "version": "9.4.0-evidence-2026-12-06",
   "scope": "Curated evidence summaries, not full-text literature or medical care. Retrieval excludes pending corrections. Review manually before updating; no dynamic internet access.",
   "rules": [
     {
@@ -261,6 +261,43 @@
       "rule": "Creatine plus krachttraining kan vetvrije massa verhogen bij volwassenen <50; vetvrije massa omvat vocht, geen bewijs van individuele spiergroei.",
       "status": "active",
       "verified": "2026-12-06"
+    },
+    {
+      "id": "E15",
+      "domain": "strength",
+      "source": "Deloading Practices in Strength and Physique Sports · 2024",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10948666/",
+      "type": "Cross-sectionele enquête",
+      "tags": [
+        "deload",
+        "periodisering",
+        "vermoeidheid",
+        "rustweek",
+        "trainingsvolume"
+      ],
+      "rule": "Deloads verminderen tijdelijk trainingsstress; enquête beschrijft gebruik, bewijst geen optimaal interval of effect. Veel powerlifters; stem af op prestaties en klachten, geen vaste kalenderverplichting.",
+      "status": "active",
+      "verified": "2026-12-06",
+      "review_scope": "Methods, discussion and limitations; full article accessible."
+    },
+    {
+      "id": "E16",
+      "domain": "cardio",
+      "source": "Comparative effectiveness of physical training modalities on swimming performance · 2025",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12423047/",
+      "type": "Netwerkmeta-analyse van RCTs",
+      "tags": [
+        "zwemmen",
+        "zwem",
+        "swim",
+        "zwemtempo",
+        "slagfrequentie",
+        "swolf"
+      ],
+      "rule": "Bij 844 wedstrijdzwemmers in 36 RCTs verbeterde combinatie water- en landtraining meerdere sprintuitkomsten; heterogene protocollen, kleine subgroepen. Niet direct toepassen op recreatieve duurzwemmer of pijnlijke schouder.",
+      "status": "active",
+      "verified": "2026-12-06",
+      "review_scope": "Methods, outcomes, discussion and limitations; full article accessible."
     }
   ]
 }
