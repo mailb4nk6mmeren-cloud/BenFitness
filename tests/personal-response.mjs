@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {personalResponseEvidence,fitPersonalResponse} from '../server/personal-response.mjs';
+const date='2026-12-06',day=n=>new Date(Date.parse(date+'T12:00:00Z')-n*86400000).toISOString().slice(0,10);
+const w=(n,kg,rir=2,extra={})=>({record_date:day(n),payload:{finished:true,type:'strength',ex:[{id:'bench',name:'Bench',mode:'load',rows:[{kg,reps:8,rir,done:true,...extra}]}]}});
+const g=(n,id,hr=150,elev=20,sec=2400)=>({record_date:day(n),external_id:id,record_type:'activity',payload:{activityType:{typeKey:'running'},duration:sec,distance:6000,averageHR:hr,elevationGain:elev}});
+const rows=[w(35,60),w(28,62),w(21,63),w(14,65),w(7,67),w(0,70),w(4,100,1),w(3,100,2,{excluded:true}),w(100,50)];
+const garmin=[g(21,'1'),g(14,'2'),g(7,'3'),g(3,'4',170),g(2,'5',150,300),g(0,'6',150,20,2340),g(7,'3')];
+const memory=[{kind:'action',state:'done',outcome:'Aangepast uitgevoerd: [Effect: positief] korter'},{kind:'action',state:'open',outcome:''},{kind:'action',state:'dismissed',outcome:'Pijn'},{kind:'note',state:'done',outcome:'irrelevant'}];
+const p=personalResponseEvidence(rows,garmin,memory,date,e=>e.mode);
+assert.equal(p.first_set_comparisons.length,1);const c=p.first_set_comparisons[0];assert.equal(c.n,6);assert.equal(c.early_median_kg,62);assert.equal(c.recent_median_kg,67);assert.equal(c.last_kg,70);assert.equal(p.run.comparable_n,3);assert.equal(p.run.prior_median_pace_sec_km,400);assert.equal(p.run.latest_pace_sec_km,390);assert.deepEqual(p.action_sample,{open:1,done:1,adapted:1,dismissed:1,with_feedback:2,perceived_effect:{positief:1,neutraal:0,negatief:0,onzeker:0}});
+const ambiguous=personalResponseEvidence([...rows,w(0,71)],[...garmin,g(7,'dup')],[],date,e=>e.mode);assert.equal(ambiguous.first_set_comparisons[0].n,5);assert.equal(ambiguous.first_set_comparisons[0].early_median_kg,null);assert.equal(ambiguous.run.comparable_n,2);assert.equal(ambiguous.run.prior_median_pace_sec_km,null);
+const missing=personalResponseEvidence([],[],[],date,e=>e.mode);assert.equal(missing.run,null);assert.equal(missing.first_set_comparisons.length,0);
+const data={history:[1,2,3]},quality=d=>[d.history.length],fake=(d,i)=>({fit:{ok:true,data:d.personal_response?{...d,history:[1]}:d},instructions:i,selected:['E01']});
+assert.equal(fitPersonalResponse(data,'base','day',p,{},null,fake,quality).fit.data.personal_response,undefined);
+console.log('PASS repeated first sets, matched run profiles, ambiguous days, advice states and budget fallback');
