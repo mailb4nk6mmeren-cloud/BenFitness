@@ -5,7 +5,7 @@ const http=require('node:http');
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const root=path.resolve(__dirname,'..');
-const files=new Set(['index.html','performance.js','data-init.js','plan-sync.js','activity-model.js','activity-log.js','training-experience.js','recovery.js','body-composition.js','personal-coach.js','premium-ui.css','premium-ui.js','exercise-art-1.js','exercise-art-2.js','exercise-art-3.js','exercise-photos.js','EXERCISE-ART-LICENSE.md','sw.js','manifest.webmanifest','icon.png']);
+const files=new Set(['index.html','performance.js','data-init.js','plan-sync.js','activity-model.js','activity-log.js','training-experience.js','recovery.js','body-composition.js','personal-coach.js','premium-ui.css','premium-ui.js','cardio-completion.js','exercise-art-1.js','exercise-art-2.js','exercise-art-3.js','exercise-photos.js','EXERCISE-ART-LICENSE.md','sw.js','manifest.webmanifest','icon.png']);
 const types={'.css':'text/css; charset=utf-8','.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.png':'image/png','.webmanifest':'application/manifest+json','.md':'text/plain; charset=utf-8'};
 const server=http.createServer(async(req,res)=>{try{let p=new URL(req.url,'http://localhost').pathname.slice(1)||'index.html';if(!files.has(p)){res.writeHead(404);res.end();return}let bytes=await fs.readFile(path.join(root,p));res.writeHead(200,{'Content-Type':types[path.extname(p)]||'application/octet-stream'});res.end(bytes)}catch{res.writeHead(500);res.end()}});
 (async()=>{
@@ -288,6 +288,31 @@ const server=http.createServer(async(req,res)=>{try{let p=new URL(req.url,'http:
  await page.evaluate(()=>{let w=workoutExport().workouts.find(x=>x.name==='Fixture kracht');let test=ulReconcile([{...w,type:'cardio',activity:'Hardlopen',duration:'30',distance:'5'}],bfRecords.filter(r=>r.external_id==='fixture-run'));if(test.length!==1||test[0].match!=='probable')throw Error('cardio reconciliation');let bad=ulReconcile([{...w,type:'cardio',activity:'Hardlopen',duration:'90',distance:'5'}],bfRecords.filter(r=>r.external_id==='fixture-run'));if(bad.length!==2||!bad.every(x=>x.possible_overlap))throw Error('cardio conflict');delete state.logs['2026-12-02|2'];bfRecords=bfRecords.filter(r=>!String(r.external_id).startsWith('fixture-'));render()});
  await page.getByRole('button',{name:'Vandaag',exact:true}).click();
  console.log('PASS unified log: paired strength, automatic cardio, zone display, ambiguity and no duplicate merges');
+ // Cardio completion: exact sport/date, no new local workout, retain drafts.
+ const matchCases=await page.evaluate(()=>{
+  const d='2026-12-06',a={record_type:'activity',record_date:d,external_id:'fixture-complete',payload:{activityType:{typeKey:'running'},duration:2338,distance:5917,averageSpeed:2.53}};
+  const p={name:'Hardlopen / MTB',type:'cardio'};
+  return [bfCardioPlanMatch(p,d,6,[a,a]).length,bfCardioPlanMatch(p,d,5,[a]).length,bfCardioPlanMatch({name:'Zwemmen',type:'cardio'},d,6,[a]).length,bfCardioPlanMatch({name:'Upper',type:'strength'},d,6,[a]).length,bfCardioPlanMatch({name:'Rust',type:'rest'},d,6,[a]).length,bfCardioPlanMatch(p,d,6,[{...a,payload:{...a.payload,duration:0}}]).length]
+ });
+ assert.deepEqual(matchCases,[1,0,0,0,0,0]);
+ await page.evaluate(()=>{const d=localDate(),i=(new Date(d+'T12:00:00').getDay()+6)%7;window.__completionFixture={d,i,plan:clone(state.plan[i]),logs:JSON.stringify(state.logs),records:bfRecords.slice()};state.plan[i]={name:'Hardlopen / MTB',type:'cardio',note:'Duurloop',ex:[]};delete state.logs[d+'|'+i];bfRecords.push({record_type:'activity',record_date:d,external_id:'fixture-complete',payload:{activityType:{typeKey:'running'},duration:2338,distance:5917,averageHR:156,averageSpeed:2.53}});render()});
+ await page.locator('.bf-workout-card[data-completion=garmin]').waitFor();
+ assert.match(await page.locator('.bf-workout-card').innerText(),/Workout voltooid/i);
+ assert.match(await page.locator('.bf-workout-card').innerText(),/Goed gedaan/);
+ await page.getByRole('button',{name:'Bekijk Garmin-training',exact:true}).click();
+ await page.locator('.bf-cardio-completion').waitFor();
+ assert.equal(await page.getByLabel('Duur (min)',{exact:true}).count(),0);
+ assert.equal(await page.evaluate(()=>!!state.logs[window.__completionFixture.d+'|'+window.__completionFixture.i]),false);
+ assert.equal(await page.locator('.ul-card').count(),1);
+ await page.evaluate(()=>{const f=window.__completionFixture;state.logs[f.d+'|'+f.i]={date:f.d,day:f.i,name:'Hardlopen / MTB',type:'cardio',activity:'Hardlopen',duration:'20',distance:'3',rpe:'',note:'Concept',pain:'',nextPain:'',ex:[],finished:false};tab='today';render()});
+ await page.locator('.bf-workout-card[data-completion=review]').waitFor();
+ assert.match(await page.locator('.bf-workout-card').innerText(),/Concept behouden/);
+ await page.getByRole('button',{name:'Bekijk Garmin-training',exact:true}).click();
+ assert.equal(await page.getByLabel('Duur (min)',{exact:true}).inputValue(),'20');
+ await page.evaluate(()=>{const f=window.__completionFixture;state.plan[f.i]=f.plan;state.logs=JSON.parse(f.logs);bfRecords=f.records;delete window.__completionFixture;tab='today';render()});
+ assert.equal(requests.length,0);
+ console.log('PASS planned cardio completion, read-only Garmin activity, matching restrictions and preserved local draft');
+
 
  const pair=await page.evaluate(()=>[JSON.parse(acRequestBody('day')),JSON.parse(acRequestBody('day'))]);
  assert.notEqual(pair[0].request_id,pair[1].request_id);assert.equal(pair[0].plan.length,7);

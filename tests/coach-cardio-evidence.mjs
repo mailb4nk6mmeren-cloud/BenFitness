@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {coachCardioEvidence} from '../server/coach-cardio-evidence.mjs';
+const a=(date,id,duration,distance,hr,vo,type='running',extra={})=>({record_type:'activity',record_date:date,payload:{activityId:id,activityType:{typeKey:type},duration,distance,averageHR:hr,vO2MaxValue:vo,...extra}});
+const d='2026-12-06',range={start:d,end:d},cmp={start:'2026-12-05',end:'2026-12-05'};
+const run=a(d,3,2400,6000,156,46,'running',{hrTimeInZone_1:24,hrTimeInZone_2:552,hrTimeInZone_3:960,hrTimeInZone_4:744,hrTimeInZone_5:120,aerobicTrainingEffect:3.9,anaerobicTrainingEffect:0});
+const records=[a('2026-11-15',1,1140,2300,134,44),a('2026-11-15',2,360,740,145,44),run,run,a(d,4,1800,10000,140,51,'mountain_biking')];
+const v=coachCardioEvidence(records,d,'day',range,cmp).find(x=>x.sport==='run');
+assert.equal(v.previous.km,2.3);assert.equal(v.vo2_days,2);assert.deepEqual(v.vo2_latest,[d,46]);assert.deepEqual(v.vo2_previous,['2026-11-15',44]);assert.equal(v.comparable,null);assert.equal(v.latest.sec_per_km,400);assert.equal(v.latest.z4_5_pct,36);assert.equal(v.latest.ane,0);assert.equal(v.last28.n,3);
+const c=coachCardioEvidence([...records,a('2026-12-01',5,2450,6000,154,45)],d,'day',range,cmp).find(x=>x.sport==='run');
+assert.equal(c.comparable.date,'2026-12-01');
+const m=coachCardioEvidence([a(d,1,600,1000,null,null,'running',{hrTimeInZone_4:300})],d,'day',range,cmp)[0];
+assert.equal(m.latest.hr,undefined);assert.equal(m.latest.zone_pct,undefined);assert.equal(m.vo2_days,0);assert.equal(m.comparable,null);
+assert.deepEqual(coachCardioEvidence([a(d,1,600,1000,130,44,'strength_training')],d,'day',range,cmp),[]);
+const week=coachCardioEvidence(records,d,'week',{start:'2026-11-30',end:d},{start:'2026-11-23',end:'2026-11-29'}).find(x=>x.sport==='run');assert.equal(week.period.n,1);assert.equal(week.prior_period.n,0);assert.equal(week.prior_period.km,null);
+console.log('PASS cardio evidence: sport-specific history, deduplication, zone coverage, distinct VO2 dates, comparable sessions and missing data');
