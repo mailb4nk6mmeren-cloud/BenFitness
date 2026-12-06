@@ -39,7 +39,7 @@ function performanceEvidence(workouts,garmin,body,asOf,modeOf){
  const weight=[14,28,90].map(n=>{const recent=[],prior=[];for(const [d,x] of weights)if(d>=day(n-1))(d>=day(n/2-1)?recent:prior).push(x);const sources=new Set([...recent,...prior].map(x=>x.source)),a=mean(prior.map(x=>x.v)),b=mean(recent.map(x=>x.v));return {days:n,prior_n:prior.length,recent_n:recent.length,prior_mean:a,recent_mean:b,change_kg:prior.length>=3&&recent.length>=3&&sources.size===1?round(b-a):null}});
  const hrv=new Map();for(const r of arr(garmin))if(r.record_type==='hrv'&&validDate(r.record_date)&&r.record_date>=day(28)&&r.record_date<asOf){const v=num(r.payload?.lastNightAvg);if(v>0)hrv.set(r.record_date,v)}
  const hv=[...hrv.values()].sort((a,b)=>a-b),mid=Math.floor(hv.length/2),median=hv.length>=7?round(hv.length%2?hv[mid]:(hv[mid-1]+hv[mid])/2):null;
- const recentCardio=arr(garmin).filter(r=>r.record_type==='activity'&&validDate(r.record_date)&&r.record_date>=day(6)&&/run|swim|cycling|bik|treadmill/i.test(r.payload?.activityType?.typeKey||''));
+ const recentCardio=[...new Map(arr(garmin).filter(r=>r.record_type==='activity'&&validDate(r.record_date)&&r.record_date>=day(6)&&/run|swim|cycling|bik|treadmill/i.test(r.payload?.activityType?.typeKey||'')).map((r,i)=>[String(r.external_id??r.payload?.activityId??('row-'+i)),r])).values()];
  const high=recentCardio.filter(r=>num(r.payload?.aerobicTrainingEffect)>=3.5);
  const near=high.filter(r=>sessions.some(x=>Math.abs(Date.parse(x.date)-Date.parse(r.record_date))<=86400000&&[...x.muscles.keys()].some(m=>/quad|hamstring|glut|bil|kuit|calf|leg|bovenbeen|onderbeen|been/i.test(m))));
  const latestWeight=[...weights].sort((a,b)=>b[0].localeCompare(a[0]))[0];
