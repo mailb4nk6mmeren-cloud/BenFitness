@@ -150,7 +150,7 @@ const server=http.createServer(async(req,res)=>{try{let p=new URL(req.url,'http:
  {
  const ctx=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'}),page=await ctx.newPage(),errors=[];
  page.on('pageerror',e=>errors.push(String(e)));
- let refreshCount=0,logoutCount=0,requests=[],reads={},failGarmin=false,freshGarmin=false,importCalls=0,planVersions=[],planWrites=0,recoveryRows=[],recoveryWrites=0,bodyRows=[],bodyWrites=0,chatRows=[],memoryRows=[],chatCalls=0,usageReads=0;
+ let smartFixture=null,refreshCount=0,logoutCount=0,requests=[],reads={},failGarmin=false,freshGarmin=false,importCalls=0,planVersions=[],planWrites=0,recoveryRows=[],recoveryWrites=0,bodyRows=[],bodyWrites=0,chatRows=[],memoryRows=[],chatCalls=0,usageReads=0;
  let owner='fixture-owner',token=()=> 'fixture.'+Buffer.from(JSON.stringify({exp:Math.floor(Date.now()/1000)+3600})).toString('base64url')+'.fixture';
  let session=()=>({access_token:token(),refresh_token:'fixture-refresh-'+refreshCount,user:{id:owner,email_confirmed_at:'2026-01-01T00:00:00Z'}});
  await ctx.route('https://**/*',async route=>{
@@ -159,7 +159,7 @@ const server=http.createServer(async(req,res)=>{try{let p=new URL(req.url,'http:
   if(route.request().method()==='OPTIONS')return json({});
   if(p.endsWith('/auth/v1/token')){if(u.searchParams.get('grant_type')==='refresh_token'){let body=route.request().postDataJSON();assert.equal(body.refresh_token,'fixture-refresh-'+refreshCount);refreshCount++}return json(session())}
   if(p.endsWith('/auth/v1/logout')){logoutCount++;return json({})}
-  if(p.includes('/functions/v1/benfitness-garmin-import')){importCalls++;return json({ok:false,message:'Fixture upstream unavailable'})}
+  if(p.includes('/functions/v1/benfitness-garmin-import')){importCalls++;return json(smartFixture||{ok:false,message:'Fixture upstream unavailable'})}
   if(p.includes('/functions/v1/benfitness-ai-coach')){
    let b=route.request().postDataJSON();
    if(b.action==='usage'){usageReads++;return json({ok:true,usage:{used:requests.length,limit:100,month:'2026-12'}})}
@@ -337,6 +337,15 @@ const server=http.createServer(async(req,res)=>{try{let p=new URL(req.url,'http:
  await pc.getByRole('button',{name:'Sluiten',exact:true}).click();
  console.log('PASS coach chat consent, no automatic paid calls, persistent memory, action follow-up, text safety and chat deletion');
  await page.getByRole('button',{name:'Profiel',exact:true}).click();
+ smartFixture={ok:true,mode:'smart',results:[{kind:'activity',ok:true,count:1}],tokenSource:'cache'};
+ await page.getByRole('button',{name:'Garmin nu synchroniseren',exact:true}).click();
+ await page.getByText('Garmin-synchronisatie geslaagd. Nieuwe metingen zijn verwerkt voor zover Garmin ze beschikbaar heeft.',{exact:true}).waitFor();
+ assert.equal(importCalls,2);assert.equal(requests.length,3);assert.equal(await page.evaluate(()=>bfLoaded),true);
+ smartFixture={ok:false,errorKind:'sync_cooldown',retryAt:new Date(Date.now()+480000).toISOString()};
+ await page.getByRole('button',{name:'Garmin nu synchroniseren',exact:true}).click();
+ await page.getByText(/Garmin is kort geleden gesynchroniseerd of een synchronisatie loopt nog/).waitFor();
+ assert.equal(importCalls,3);assert.equal(requests.length,3);assert.equal(await page.evaluate(()=>bfLoaded),true);
+ console.log('PASS Smart Sync manual import, cooldown message, no AI requests and retained cloud data');
  await page.getByRole('button',{name:'Uitloggen',exact:true}).click();
  await page.waitForFunction(()=>!bfToken);
  assert.equal(await page.evaluate(()=>rcRead().length),0,'logged-out scope must not expose account recovery entries');assert.equal(await page.evaluate(()=>boRead().length),0,'logged-out scope must not expose body entries');
