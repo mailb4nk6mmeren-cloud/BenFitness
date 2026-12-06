@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {performanceEvidence} from '../server/performance-evidence.mjs';
+const date='2026-12-06',day=n=>new Date(Date.parse(date+'T12:00:00Z')-n*86400000).toISOString().slice(0,10);
+const row=(kg,reps=8,rir=2,extra={})=>({kg,reps,rir,done:true,...extra});
+const w=(n,kg,id='a',mode='load',rir=2)=>({record_date:day(n),workout_key:'fixture-'+n+'-'+id,payload:{type:'strength',finished:true,pain:0,ex:[{id,name:id==='a'?'Squat':'Other variant',mode,primaryMuscle:'Quadriceps',rows:[row(kg,8,rir),row(kg,8,rir,{excluded:true}),row(kg,8,rir,{done:false})],warmups:[row(20)]}]}});
+const g=[...Array.from({length:8},(_,i)=>({record_date:day(i+1),record_type:'hrv',payload:{lastNightAvg:40+i}})),{record_date:date,record_type:'hrv',payload:{lastNightAvg:100}},{record_date:date,record_type:'activity',external_id:'run',payload:{activityType:{typeKey:'running'},aerobicTrainingEffect:3.9}},{record_date:date,record_type:'activity',external_id:'run',payload:{activityType:{typeKey:'running'},aerobicTrainingEffect:3.9}},...([0,2,4,7,9,11].map(n=>({record_date:day(n),record_type:'weight',payload:{weight_kg:n<7?80:79}})))];
+const mode=e=>e.mode;
+const p=performanceEvidence([w(0,85),w(7,80),w(60,70),w(2,100,'b'),w(3,110,'c','assist')],g,[],date,mode);
+assert.deepEqual(p.strength_windows.map(x=>x.sets),[3,4,5]);assert.deepEqual(p.primary_muscle_sets.rows,[['Quadriceps',3,4,5]]);assert.deepEqual(p.matched_exercises[0].matching_sets,[[1,80,85,8,2]]);assert.equal(p.matched_exercises[0].session_pain[0],0);assert.equal(p.hrv_prior_28_median,43.5);assert.equal(p.hybrid.cardio_sessions_7d,1);assert.equal(p.hybrid.near_lower_body_day,1);assert.equal(p.weight_windows[0].change_kg,1);assert.deepEqual(p.latest_weight_protein_reference.g_per_day,[128,176]);
+const change=performanceEvidence([w(0,85,'a','load',1),w(7,80)],g,[],date,mode);assert.equal(change.matched_exercises[0].matched_count,0);
+const missing=performanceEvidence([],[],[],date,mode);assert.equal(missing.hrv_prior_28_median,null);assert.equal(missing.weight_windows[0].change_kg,null);assert.equal(missing.latest_weight_protein_reference,null);
+const mixed=performanceEvidence([],g.filter(r=>r.record_type!=='weight'||r.record_date!==day(11)),[{record_date:day(11),event_type:'weight',payload:{weight_kg:79}}],date,mode);assert.equal(mixed.weight_windows[0].change_kg,null);
+console.log('PASS performance evidence: exact RIR comparisons, excluded sets, 90d volume, HRV baseline, deduplication, mixed source and missing measurements');
