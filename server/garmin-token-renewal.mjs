@@ -20,7 +20,7 @@ function createGarminTokenManager({read,cas,exchange,seal,unseal,keyId,clock=()=
     if(usable()&&transient(row.error_kind))return cachedResult(row.revision,'cache_refresh_deferred',row.retry_at);
     return err(row.upstream_status,row.retry_at,'Garmin-authenticatie tijdelijk uitgesteld',row.error_kind||null);
    }
-   if(usable()&&ms(row.expires_at)>now+refresh)return cachedResult();
+   if(usable()&&(ms(row.expires_at)>now+refresh||now-ms(row.issued_at)<30*60000))return cachedResult();
    if(ms(row.lease_until)>now)return err(null,row.lease_until,'Garmin-authenticatie is al bezig','token_lease');
    const rev=uuid(),retained=cached?{ciphertext:row.ciphertext,expires_at:row.expires_at,issued_at:row.issued_at}:{ciphertext:null,expires_at:null,issued_at:null};
    if(!await cas(row.revision,{revision:rev,key_id:keyId,...retained,lease_until:iso(now+90000),retry_at:null,fail_count:same?row.fail_count:0,upstream_status:null,error_kind:null,retry_seconds:null,attempted_at:iso(now)}))continue;
@@ -47,7 +47,7 @@ function createGarminTokenManager({read,cas,exchange,seal,unseal,keyId,clock=()=
   return err(null,null,'Garmin-tokenstatus is gewijzigd; probeer later opnieuw');
  }
  async function invalidate(token){
-  const now=clock(),retryAt=token.issuedAt>now-buffer?iso(now+1800000):null;
+  const now=clock(),wait=Math.max(ms(token.refreshRetryAt),token.issuedAt>now-buffer?now+1800000:0),retryAt=wait>now?iso(wait):null;
   return await cas(token.revision,{revision:uuid(),ciphertext:null,expires_at:null,issued_at:null,lease_until:null,retry_at:retryAt,upstream_status:401,error_kind:'key_rejected',retry_seconds:null});
  }
  return {get,invalidate};
