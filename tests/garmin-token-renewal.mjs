@@ -7,11 +7,12 @@ function fixture({hours=1.5,result={ok:false,status:504,kind:'upstream_error'},p
  return {m,row,calls:()=>calls,advance:ms=>time+=ms};
 }
 const far=fixture({hours:10});assert.equal((await far.m.get()).source,'cache');assert.equal(far.calls(),0);
+const short=fixture({patch:{issued_at:'2026-12-07T07:55:00Z'}});assert.equal((await short.m.get()).source,'cache');assert.equal(short.calls(),0);
 const early=fixture();let t=await early.m.get();assert.equal(t.source,'cache_refresh_deferred');assert.equal(t.token,'old');assert.equal(early.row.ciphertext,'sealed-old');assert.equal(early.calls(),1);assert.equal((await early.m.get()).source,'cache_refresh_deferred');assert.equal(early.calls(),1);
 early.advance(31*60000);await early.m.get();assert.equal(early.calls(),2);early.advance(70*60000);assert.equal((await early.m.get()).ok,false);
 const renewed=fixture({result:{ok:true,token:'new',expiresAt:Date.parse('2026-12-08T08:00:00Z')}});assert.equal((await renewed.m.get()).token,'new');assert.equal(renewed.row.fail_count,0);
 for(const result of [{ok:false,status:403,kind:'key_rejected'},{ok:false,status:429,kind:'rate_limit',retryMs:3600000},{ok:false,status:429,kind:'blocked'},{ok:false,status:503,kind:'upstream_error',retryMs:3600000},{ok:false,status:null,kind:'relay_config'}]){const x=fixture({result});assert.equal((await x.m.get()).ok,false);assert.equal(x.row.ciphertext,null);assert.equal((await x.m.get()).ok,false);assert.equal(x.calls(),1)}
 const paused=fixture({patch:{pause_until:'2026-12-07T09:00:00Z'}});assert.equal((await paused.m.get()).ok,false);assert.equal(paused.calls(),0);
 const expired=fixture({hours:-1,patch:{retry_at:'2026-12-07T11:30:15Z',error_kind:'upstream_error',fail_count:4}});assert.equal((await expired.m.get()).ok,false);assert.equal(expired.calls(),0);
-const inv=fixture();const cred=await inv.m.get();await inv.m.invalidate(cred);assert.equal(inv.row.ciphertext,null);
+const inv=fixture();const cred=await inv.m.get();await inv.m.invalidate(cred);assert.equal(inv.row.ciphertext,null);assert.equal(inv.row.retry_at,cred.refreshRetryAt);
 console.log('PASS proactive renewal, cached fallback, retry limits, explicit denial, invalidation and expired cooldown');
