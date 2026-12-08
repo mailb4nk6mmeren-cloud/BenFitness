@@ -5,7 +5,7 @@ const http=require('node:http');
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const root=path.resolve(__dirname,'..');
-const files=new Set(['index.html','performance.js','data-init.js','plan-sync.js','activity-model.js','activity-log.js','training-experience.js','recovery.js','body-composition.js','personal-coach.js','premium-ui.css','premium-ui.js','cardio-completion.js','performance-followup.js','evidence-sources.js','exercise-art-1.js','exercise-art-2.js','exercise-art-3.js','exercise-photos.js','EXERCISE-ART-LICENSE.md','sw.js','manifest.webmanifest','icon.png']);
+const files=new Set(['index.html','performance.js','data-init.js','plan-sync.js','activity-model.js','activity-log.js','training-experience.js','recovery.js','body-composition.js','personal-coach.js','premium-ui.css','premium-ui.js','cardio-completion.js','performance-followup.js','evidence-sources.js','coach-accountability.js','exercise-art-1.js','exercise-art-2.js','exercise-art-3.js','exercise-photos.js','EXERCISE-ART-LICENSE.md','sw.js','manifest.webmanifest','icon.png']);
 const types={'.css':'text/css; charset=utf-8','.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.png':'image/png','.webmanifest':'application/manifest+json','.md':'text/plain; charset=utf-8'};
 const server=http.createServer(async(req,res)=>{try{let p=new URL(req.url,'http://localhost').pathname.slice(1)||'index.html';if(!files.has(p)){res.writeHead(404);res.end();return}let bytes=await fs.readFile(path.join(root,p));res.writeHead(200,{'Content-Type':types[path.extname(p)]||'application/octet-stream'});res.end(bytes)}catch{res.writeHead(500);res.end()}});
 (async()=>{
@@ -114,6 +114,28 @@ const server=http.createServer(async(req,res)=>{try{let p=new URL(req.url,'http:
   const roundTrip=await page.evaluate(()=>{let w=workoutExport().workouts.find(x=>x.key==='2026-12-07|0');w.finished=true;const original=state.logs[w.key];delete state.logs[w.key];importWorkoutPayload({workouts:[w]});const restored=state.logs[w.key],result={warm:txWarmCount(restored),work:completedRows(restored).length,excluded:restored.ex[0].warmups[1].excluded};state.logs[w.key]=original;save();render();return result});assert.deepEqual(roundTrip,{warm:1,work:1,excluded:true});
   await page.evaluate(()=>{delete state.logs['2026-12-07|0'];delete state.logs['2026-11-23|0'];txSetAutoRest(false);date='2026-11-30';day=0;save();render()});
   console.log('PASS separate warmups, workset-only volume, explicit confirmation, cloud/backup roundtrip, reload and read-only workout');
+  await page.evaluate(()=>{date='2026-12-07';day=0;tab='train';render()});
+  await page.getByRole('button',{name:'Training niet (volledig) uitgevoerd',exact:true}).click();
+  let outcome=page.getByRole('dialog',{name:'Training niet volledig uitgevoerd'});
+  await outcome.getByLabel('Reden',{exact:true}).selectOption('time');
+  await outcome.getByLabel('Toelichting (optioneel)',{exact:true}).fill('Werk liep uit');
+  await outcome.getByRole('button',{name:'Vastleggen',exact:true}).click();
+  const skipped=await page.evaluate(()=>{const s=session(),w=bcWorkouts().find(w=>w.key==='2026-12-07|0'),r=bcCloudSession({payload:w,workout_key:w.key,record_date:w.date});return {completion:s.completion,restored:r.completion,sets:completedRows(s).length,cloudSets:w.ex.length,finished:s.finished}});
+  assert.equal(skipped.finished,true);assert.equal(skipped.completion.status,'skipped');assert.equal(skipped.completion.reason,'time');assert.deepEqual(skipped.restored,skipped.completion);assert.equal(skipped.sets,0);assert.equal(skipped.cloudSets,0);
+  page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Heropen workout',exact:true}).click();
+  assert.equal(await page.evaluate(()=>session().completion),undefined);
+  await page.evaluate(()=>{const s=session();s.ex[0].rows[0]={kg:'60',reps:'8',rir:'2',done:true};s.ex[0].rows[1]={kg:'60',reps:'8',rir:'3',done:false,plannedCopy:true};save();render()});
+  await page.getByRole('button',{name:'Training niet (volledig) uitgevoerd',exact:true}).click();
+  outcome=page.getByRole('dialog',{name:'Training niet volledig uitgevoerd'});
+  await outcome.getByLabel('Reden',{exact:true}).selectOption('fatigue');
+  await outcome.getByRole('button',{name:'Vastleggen',exact:true}).click();
+  await page.getByRole('dialog',{name:'Bevestig uitgevoerde sets'}).getByRole('button',{name:'Bevestig en sla workout op',exact:true}).click();
+  await page.getByRole('dialog',{name:'Workout opgeslagen'}).getByRole('button',{name:'Terug naar training',exact:true}).click();
+  const partial=await page.evaluate(()=>{const s=session(),w=bcWorkouts().find(w=>w.key==='2026-12-07|0'),r=bcCloudSession({payload:w,workout_key:w.key,record_date:w.date});const exp=workoutExport().workouts.find(w=>w.key===s.date+'|'+s.day);const original=state.logs[w.key];delete state.logs[w.key];importWorkoutPayload({workouts:[exp]});const b=state.logs[w.key].completion;state.logs[w.key]=original;save();render();return {completion:s.completion,restored:r.completion,backup:b,sets:completedRows(s).length,cloudSets:w.ex[0].rows.length}});
+  assert.equal(partial.completion.status,'partial');assert.equal(partial.completion.reason,'fatigue');assert.deepEqual(partial.restored,partial.completion);assert.deepEqual(partial.backup,partial.completion);assert.equal(partial.sets,1);assert.equal(partial.cloudSets,1);
+  await page.evaluate(()=>{delete state.logs['2026-12-07|0'];date='2026-11-30';day=0;save();render()});
+  console.log('PASS skipped/partial reasons, confirmed-only sets, cloud and backup roundtrip');
+
   await page.getByRole('button',{name:'Oefeningen',exact:true}).click();
   await page.getByRole('heading',{name:'Jouw oefeningen',exact:true}).waitFor();
   assert.ok(await page.locator('.library-card img').count()>=20);
@@ -193,7 +215,7 @@ const server=http.createServer(async(req,res)=>{try{let p=new URL(req.url,'http:
   if(p.includes('/functions/v1/benfitness-garmin-import')){importCalls++;return json(smartFixture||{ok:false,message:'Fixture upstream unavailable'})}
   if(p.includes('/functions/v1/benfitness-ai-coach')){
    let b=route.request().postDataJSON();
-   if(b.action==='usage'){usageReads++;return json({ok:true,usage:{used:requests.length,limit:100,month:'2026-12'}})}
+   if(b.action==='usage'){usageReads++;return json({ok:true,usage:{used:requests.length,limit:100,month:'2026-12'},budget:{budget_usd:5,estimated_remaining_usd:4.9,estimated_cost_usd:0.1,input_tokens:1000,output_tokens:500,metered:2,unmetered:0,estimated_remaining_tokens_at_observed_mix:100000}})}
    if(b.action==='clear_chat'){assert.equal(b.consent,true);chatRows=[];return json({ok:true})}
    requests.push(b);
    if(b.action==='chat'){assert.equal(b.consent,true);assert.match(b.request_id,/^[0-9a-f-]{36}$/);chatCalls++;chatRows.unshift({id:b.request_id,question:b.question,report:'Fixture coachantwoord <script>throw Error("unsafe chat")</script>',status:'completed',started_at:new Date().toISOString()})}
@@ -392,6 +414,16 @@ const server=http.createServer(async(req,res)=>{try{let p=new URL(req.url,'http:
  page.once('dialog',d=>d.accept());await pc.getByRole('button',{name:'Verwijder geheugenitem',exact:true}).click();await pc.getByText('Geheugenitem verwijderd.',{exact:true}).waitFor();assert.equal(memoryRows.length,0);
  await pc.getByRole('button',{name:'Sluiten',exact:true}).click();
  console.log('PASS coach chat consent, no automatic paid calls, persistent memory, action follow-up, text safety and chat deletion');
+ await page.getByRole('button',{name:'Profiel',exact:true}).click();
+ const usageBefore=usageReads;
+ await page.getByRole('button',{name:'AI-budget & tokens',exact:true}).click();
+ const budgetDialog=page.getByRole('dialog',{name:'AI-budget & tokens'});
+ await budgetDialog.getByText('$4.90',{exact:true}).waitFor();
+ assert.equal(usageReads,usageBefore+1);assert.equal(requests.length,3);assert.equal(chatCalls,1);
+ await budgetDialog.getByRole('button',{name:'Sluiten',exact:true}).click();
+ await page.getByRole('button',{name:'Vandaag',exact:true}).click();
+ console.log('PASS read-only budget UI and no paid AI request');
+
  await page.evaluate(()=>{const report={id:'fixture-advanced',kind:'day',status:'completed',period_end:'2026-12-06',report:'## Jouw coachadvies\nKern.\n## Training & progressie\nKracht.\n## Conditie & duurvermogen\nVergelijk tempo en hartslag.\n## Jouw acties\n- Loop rustig en registreer hartslag.'};const old=acSections('## Jouw coachadvies\nKern.\n## Training & progressie\nKracht.');if(old.length!==2)throw Error('Legacy parser');window.__pfReport=report;const e=acReportView(report,false);e.id='fixture-advanced-report';app.append(e)});
  const review=page.locator('#fixture-advanced-report');assert.equal(await review.getByText('Conditie & duurvermogen',{exact:true}).count(),1);
  await review.getByRole('button',{name:'Opvolging registreren',exact:true}).click();
