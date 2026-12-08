@@ -16,16 +16,16 @@ export function coachAccountability(workouts,garmin,plan,asOf,reconcile,rowsOf){
  const summarize=(from,to)=>{
   const items=entries.filter(x=>x.date>=from&&x.date<=to);
   const localStrength=actual.filter(r=>r.record_date>=from&&r.record_date<=to&&r.payload.type==="strength");
-  const sets=localStrength.flatMap(r=>(r.payload.ex||[]).flatMap(e=>rowsOf(e)));
-  const muscles={};for(const r of localStrength)for(const e of r.payload.ex||[]){const n=rowsOf(e).length;if(n){let m=clean(e.primaryMuscle,50)||"onbekend";muscles[m]=(muscles[m]||0)+n}}
+  const sets=localStrength.flatMap(r=>(r.payload.ex||[]).flatMap(e=>rowsOf(e)));const rir=sets.map(s=>s[2]).filter(Number.isFinite);
+  const muscles=Object.create(null);for(const r of localStrength)for(const e of r.payload.ex||[]){const n=rowsOf(e).length;if(n){let m=clean(e.primaryMuscle,50)||"onbekend";muscles[m]=(muscles[m]||0)+n}}
   const gm=items.filter(x=>x.garmin).map(x=>x.garmin.metrics),load=gm.map(m=>m.training_load).filter(Number.isFinite),dur=gm.map(m=>m.duration_min).filter(Number.isFinite);
-  return {registered_items:items.length,possible_overlap:items.some(x=>x.possible_overlap),strength_sets:sets.length,primary_muscle_sets:muscles,garmin_minutes:dur.length?Math.round(dur.reduce((a,b)=>a+b,0)):null,garmin_minutes_n:dur.length,garmin_load:load.length?Math.round(load.reduce((a,b)=>a+b,0)*10)/10:null,garmin_load_n:load.length,garmin_sessions:gm.length};
+  return {registered_items:items.length,possible_overlap:items.some(x=>x.possible_overlap),strength_sets:sets.length,known_rir_sets:rir.length,rir_0_2_sets:rir.filter(x=>x<=2).length,primary_muscle_sets:Object.fromEntries(Object.entries(muscles).sort((a,b)=>b[1]-a[1]).slice(0,8)),garmin_minutes:dur.length?Math.round(dur.reduce((a,b)=>a+b,0)):null,garmin_minutes_n:dur.length,garmin_load:load.length?Math.round(load.reduce((a,b)=>a+b,0)*10)/10:null,garmin_load_n:load.length,garmin_sessions:gm.length};
  };
  const days=[-2,-1,0,1,2].map(n=>{
   const date=shift(asOf,n),p=plan?.[idx(date)],items=entries.filter(x=>x.date===date);
   const d=deviations.filter(x=>x.date===date);
-  const sports=items.map(x=>({sport:x.sport,source:x.match,possible_overlap:x.possible_overlap}));
-  return {date,plan:p?{name:clean(p.name,80),type:p.type,planned_sets:p.type==="strength"?p.exercises?.reduce((a,e)=>a+(e.planned_sets||0),0):null}:null,...(n<=0?{...summarize(date,date),sports,deviations:d.map(x=>({status:x.status,reason:x.reason,detail:x.detail,performed_sets:x.performed_sets,planned_sets:x.planned_sets}))}:{})};
+  const sports=items.slice(0,10).map(x=>({sport:x.sport,source:x.match,possible_overlap:x.possible_overlap,minutes:x.garmin?.metrics?.duration_min??null,load:x.garmin?.metrics?.training_load??null}));
+  return {date,plan:p?{name:clean(p.name,80),type:p.type,planned_sets:p.type==="strength"?p.exercises?.reduce((a,e)=>a+(e.planned_sets||0),0):null,exercises:p.type==="strength"?(p.exercises||[]).slice(0,8).map(e=>clean(e.name,60)):undefined}:null,...(n<=0?{...summarize(date,date),sports,sports_omitted:Math.max(0,items.length-sports.length),deviations:d.map(x=>({status:x.status,reason:x.reason,performed_sets:x.performed_sets,planned_sets:x.planned_sets}))}:{})};
  });
  return {version:1,as_of:asOf,method:"Calendar dates, not exact rolling hours. Counts are registered items, not proven independent sessions when overlap. Strength sets and Garmin load stay separate; missing coverage is unknown. Current plan is not historical proof.",days,last_3_days:summarize(shift(asOf,-2),asOf),last_7_days:summarize(shift(asOf,-6),asOf),prior_7_days:summarize(shift(asOf,-13),shift(asOf,-7)),recent_deviations:deviations};
 }
