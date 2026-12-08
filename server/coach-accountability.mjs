@@ -1,0 +1,31 @@
+/* Pure calculations. No IO, no medical readiness score. */
+export function coachBudget(rows,budget=5){
+ let input=0,output=0,metered=0;
+ for(const r of rows){if(Number.isSafeInteger(r.input_tokens)&&r.input_tokens>=0&&Number.isSafeInteger(r.output_tokens)&&r.output_tokens>=0){input+=r.input_tokens;output+=r.output_tokens;metered++}}
+ const cost=(input*.75+output*4.5)/1e6;
+ return {budget_usd:budget,input_tokens:input,output_tokens:output,estimated_cost_usd:cost,estimated_remaining_usd:Math.max(0,budget-cost),requests:rows.length,metered,unmetered:rows.length-metered,price_basis:"gpt-5.4-mini standard uncached estimate; not billing balance"};
+}
+export function coachAccountability(workouts,garmin,plan,asOf,reconcile,rowsOf){
+ const shift=(d,n)=>{let t=new Date(d+"T12:00:00Z");t.setUTCDate(t.getUTCDate()+n);return t.toISOString().slice(0,10)};
+ const clean=(v,n)=>typeof v==="string"?v.slice(0,n):"";
+ const idx=d=>(new Date(d+"T12:00:00Z").getUTCDay()+6)%7;
+ const validCompletion=w=>["partial","skipped"].includes(w?.completion?.status);
+ const actual=workouts.filter(r=>r.payload?.finished===true&&r.payload?.completion?.status!=="skipped"&&r.payload?.type!=="rest");
+ const entries=reconcile(actual.map(r=>({...r.payload,key:r.workout_key,date:r.record_date})),garmin).filter(x=>x.sport!=="rest"&&x.date<=asOf);
+ const deviations=workouts.filter(r=>r.record_date>=shift(asOf,-6)&&r.record_date<=asOf&&validCompletion(r.payload)).map(r=>({date:r.record_date,workout:clean(r.payload.name,80),status:r.payload.completion.status,reason:clean(r.payload.completion.reason,40),detail:clean(r.payload.completion.detail,160),performed_sets:r.payload.type==="strength"?(r.payload.ex||[]).reduce((n,e)=>n+rowsOf(e).length,0):null,planned_sets:Number.isInteger(r.payload.completion.planned_sets)?r.payload.completion.planned_sets:null})).slice(-8);
+ const summarize=(from,to)=>{
+  const items=entries.filter(x=>x.date>=from&&x.date<=to);
+  const localStrength=actual.filter(r=>r.record_date>=from&&r.record_date<=to&&r.payload.type==="strength");
+  const sets=localStrength.flatMap(r=>(r.payload.ex||[]).flatMap(e=>rowsOf(e)));
+  const muscles={};for(const r of localStrength)for(const e of r.payload.ex||[]){const n=rowsOf(e).length;if(n){let m=clean(e.primaryMuscle,50)||"onbekend";muscles[m]=(muscles[m]||0)+n}}
+  const gm=items.filter(x=>x.garmin).map(x=>x.garmin.metrics),load=gm.map(m=>m.training_load).filter(Number.isFinite),dur=gm.map(m=>m.duration_min).filter(Number.isFinite);
+  return {registered_items:items.length,possible_overlap:items.some(x=>x.possible_overlap),strength_sets:sets.length,primary_muscle_sets:muscles,garmin_minutes:dur.length?Math.round(dur.reduce((a,b)=>a+b,0)):null,garmin_minutes_n:dur.length,garmin_load:load.length?Math.round(load.reduce((a,b)=>a+b,0)*10)/10:null,garmin_load_n:load.length,garmin_sessions:gm.length};
+ };
+ const days=[-2,-1,0,1,2].map(n=>{
+  const date=shift(asOf,n),p=plan?.[idx(date)],items=entries.filter(x=>x.date===date);
+  const d=deviations.filter(x=>x.date===date);
+  const sports=items.map(x=>({sport:x.sport,source:x.match,possible_overlap:x.possible_overlap}));
+  return {date,plan:p?{name:clean(p.name,80),type:p.type,planned_sets:p.type==="strength"?p.exercises?.reduce((a,e)=>a+(e.planned_sets||0),0):null}:null,...(n<=0?{...summarize(date,date),sports,deviations:d.map(x=>({status:x.status,reason:x.reason,detail:x.detail,performed_sets:x.performed_sets,planned_sets:x.planned_sets}))}:{})};
+ });
+ return {version:1,as_of:asOf,method:"Calendar dates, not exact rolling hours. Counts are registered items, not proven independent sessions when overlap. Strength sets and Garmin load stay separate; missing coverage is unknown. Current plan is not historical proof.",days,last_3_days:summarize(shift(asOf,-2),asOf),last_7_days:summarize(shift(asOf,-6),asOf),prior_7_days:summarize(shift(asOf,-13),shift(asOf,-7)),recent_deviations:deviations};
+}
