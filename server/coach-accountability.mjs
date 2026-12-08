@@ -3,7 +3,7 @@ export function coachBudget(rows,budget=5){
  let input=0,output=0,metered=0;
  for(const r of rows){if(Number.isSafeInteger(r.input_tokens)&&r.input_tokens>=0&&Number.isSafeInteger(r.output_tokens)&&r.output_tokens>=0){input+=r.input_tokens;output+=r.output_tokens;metered++}}
  const cost=(input*.75+output*4.5)/1e6;
- return {budget_usd:budget,input_tokens:input,output_tokens:output,estimated_cost_usd:cost,estimated_remaining_usd:Math.max(0,budget-cost),requests:rows.length,metered,unmetered:rows.length-metered,price_basis:"gpt-5.4-mini standard uncached estimate; not billing balance"};
+ return {budget_usd:budget,input_tokens:input,output_tokens:output,estimated_cost_usd:cost,estimated_remaining_usd:Math.max(0,budget-cost),estimated_remaining_tokens_at_observed_mix:cost>0?Math.floor((input+output)*Math.max(0,budget-cost)/cost):null,requests:rows.length,metered,unmetered:rows.length-metered,price_basis:"gpt-5.4-mini standard uncached estimate; not billing balance"};
 }
 export function coachAccountability(workouts,garmin,plan,asOf,reconcile,rowsOf){
  const shift=(d,n)=>{let t=new Date(d+"T12:00:00Z");t.setUTCDate(t.getUTCDate()+n);return t.toISOString().slice(0,10)};
