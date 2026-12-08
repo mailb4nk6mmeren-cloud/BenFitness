@@ -50,7 +50,7 @@ ulEntries=function(){
 const bfOutcomeBaseCard=ulCard;
 ulCard=function(entry){const c=bfOutcomeBaseCard(entry),out=bfCleanCompletion(entry.local?.completion);if(out){const p=c.querySelector('.pill');if(p)p.textContent=bfOutcomeLabel(out);if(out.detail)c.append(el('p',out.detail,'muted'))}return c};
 const bfOutcomeBaseToday=p8Today;
-p8Today=function(){bfOutcomeBaseToday();const d=localDate(),i=(new Date(d+'T12:00:00').getDay()+6)%7,s=state.logs[d+'|'+i],out=bfCleanCompletion(s?.completion);if(!s?.finished||!out)return;const c=app.querySelector('.bf-workout-card');if(!c)return;const label=c.querySelector('.bf-workout-copy h3'),meta=c.querySelector('.bf-workout-copy p');if(label)label.textContent=out.status==='skipped'?'Training overgeslagen':'Training deels uitgevoerd';if(meta)meta.textContent=bfOutcomeReasons.find(([k])=>k===out.reason)[1];c.dataset.completion='review';};
+p8Today=function(){bfOutcomeBaseToday();const d=localDate(),i=(new Date(d+'T12:00:00').getDay()+6)%7,s=state.logs[d+'|'+i],out=bfCleanCompletion(s?.completion);if(!s?.finished||!out)return;const c=app.querySelector('.bf-workout-card');if(!c)return;const label=c.querySelector('.bf-workout-copy h3'),meta=c.querySelector('.bf-workout-copy p');if(label)label.textContent=out.status==='skipped'?'Training overgeslagen':'Training deels uitgevoerd';if(meta)meta.textContent=bfOutcomeReasons.find(([k])=>k===out.reason)[1];c.dataset.completion='review';const action=c.querySelector('.bf-workout-action');if(action){action.replaceChildren(bfPremiumIcon('chevron'),el('span','Bekijk registratie','bf-visually-hidden'));action.setAttribute('aria-label','Bekijk registratie')}const thumb=c.querySelector('.bf-workout-thumb');if(thumb)thumb.replaceChildren(bfPremiumIcon(out.status==='skipped'?'rest':'training'));};
 function bfBudgetOpen(){
  if(!bfToken||!bcOwner){p8Go('profile');return}
  const gen=bfGeneration,owner=bcOwner,{sheet,close}=modal('AI-budget & tokens'),body=el('div');sheet.append(body);
@@ -64,11 +64,11 @@ function bfBudgetOpen(){
    const b=result?.budget,u=result?.usage;body.replaceChildren();
    if(b&&Number.isFinite(b.estimated_remaining_usd)){
     body.append(dGrid(dTile('Geschat resterend',money(b.estimated_remaining_usd),'Van '+money(b.budget_usd)),dTile('Geschatte kosten',money(b.estimated_cost_usd,4)),dTile('Inputtokens',String(b.input_tokens)),dTile('Outputtokens',String(b.output_tokens))),el('p',b.metered+' gemeten aanvragen · '+b.unmetered+' zonder volledige tokenmeting.','muted'));
-    if(b.unmetered)body.append(el('p','Onvolledig verbruik: het werkelijke saldo kan lager zijn.','empty'));
+    if(Number.isFinite(b.estimated_remaining_tokens_at_observed_mix))body.append(el('p','Ongeveer '+Math.round(b.estimated_remaining_tokens_at_observed_mix).toLocaleString('nl-NL')+' resterende tokens bij dezelfde verhouding input/output.','muted'));if(b.unmetered)body.append(el('p','Onvolledig verbruik: het werkelijke saldo kan lager zijn.','empty'));
    }else body.append(el('p','Budgetgegevens niet beschikbaar. Geen saldo gegokt.','empty'));
    if(u)body.append(el('p','Maandlimiet: '+u.used+' / '+u.limit+' aanvragen · '+u.month));
    const link=el('a','Officieel OpenAI-tegoed bekijken');link.href='https://platform.openai.com/settings/organization/billing/overview';link.target='_blank';link.rel='noopener noreferrer';
-   body.append(el('small','Schatting vanaf alle geregistreerde BenFitness-aanvragen tegen $0,75 per miljoen inputtokens en $4,50 per miljoen outputtokens. Geen officieel facturatiesaldo; andere apps, kortingen en tegoedmutaties ontbreken. Opvragen kost geen AI-tokens.'),link,btn('Vernieuwen',load,'full'));
+   body.append(el('small','Schatting vanaf alle geregistreerde BenFitness-aanvragen, omgerekend tegen de huidige tarieven: $0,75 per miljoen inputtokens en $4,50 per miljoen outputtokens. Geen officieel facturatiesaldo; andere apps, kortingen en tegoedmutaties ontbreken. Opvragen kost geen AI-tokens.'),link,btn('Vernieuwen',load,'full'));
   }catch(e){if(alive())body.replaceChildren(el('p','Budget ophalen mislukt.','empty'),btn('Opnieuw proberen',load,'full'))}
  }
  load();
