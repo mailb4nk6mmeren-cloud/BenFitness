@@ -11,7 +11,7 @@ function bfOutcomeModal(s){
  const count=()=>s.ex.flatMap(txAllRows).filter(r=>marked(r)&&validSet(r)&&!r.excluded).length;
  let kind=count()||Number(s.duration)>0?'partial':'skipped',reason='',detail='';
  const {sheet,close}=modal('Training niet volledig uitgevoerd');
- const detailInput=area('',v=>detail=v);detailInput.maxLength=400;detailInput.placeholder='Wat gebeurde er? Wat moet je coach weten?';
+ const detailInput=area('',v=>detail=v);detailInput.setAttribute('aria-label','Toelichting (optioneel)');detailInput.maxLength=400;detailInput.placeholder='Wat gebeurde er? Wat moet je coach weten?';
  const submit=btn('Vastleggen',()=>{
   if(!reason)return;
   if(kind==='skipped'&&(count()||Number(s.duration)>0)){alert('Er zijn uitgevoerde sets of een duur geregistreerd. Kies gedeeltelijk uitgevoerd om deze prestaties te behouden.');return}
@@ -26,7 +26,8 @@ function bfOutcomeModal(s){
   if(!save()){for(const [r,prev] of snapshot){Object.keys(r).forEach(k=>delete r[k]);Object.assign(r,prev)}Object.assign(s,old);showError('Niet opgeslagen; je invoer is behouden.');return}
   if(p8Timer)p8TimerStop();render();status('Trainingsuitkomst opgeslagen. '+(bfToken&&bcSettings().enabled?'Cloudsync volgt.':'Nog lokaal; cloudsync staat niet aan.'));
  },'primary full');submit.disabled=true;
- sheet.append(el('p',s.name+' · '+dateFmt(s.date)),lab('Uitkomst',sel([['partial','Gedeeltelijk uitgevoerd'],['skipped','Niet uitgevoerd']],kind,v=>kind=v)),lab('Reden',sel([['','Kies een reden'],...bfOutcomeReasons],reason,v=>{reason=v;submit.disabled=!reason})),lab('Toelichting (optioneel)',detailInput),el('small','Alleen werkelijk uitgevoerde sets tellen mee. De reden gaat met de workout mee naar je privécloud als upload is ingeschakeld; de coach kan die bij volgende analyses gebruiken.'),submit);
+ const outcomeSelect=sel([['partial','Gedeeltelijk uitgevoerd'],['skipped','Niet uitgevoerd']],kind,v=>kind=v),reasonSelect=sel([['','Kies een reden'],...bfOutcomeReasons],reason,v=>{reason=v;submit.disabled=!reason});outcomeSelect.setAttribute('aria-label','Uitkomst');reasonSelect.setAttribute('aria-label','Reden');
+ sheet.append(el('p',s.name+' · '+dateFmt(s.date)),lab('Uitkomst',outcomeSelect),lab('Reden',reasonSelect),lab('Toelichting (optioneel)',detailInput),el('small','Alleen werkelijk uitgevoerde sets tellen mee. De reden gaat met de workout mee naar je privécloud als upload is ingeschakeld; de coach kan die bij volgende analyses gebruiken.'),submit);
 }
 const bfOutcomeBaseTrain=train;
 train=function(){
