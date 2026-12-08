@@ -29,3 +29,14 @@ export function coachAccountability(workouts,garmin,plan,asOf,reconcile,rowsOf){
  });
  return {version:1,as_of:asOf,method:"Calendar dates, not exact rolling hours. Counts are registered items, not proven independent sessions when overlap. Strength sets and Garmin load stay separate; missing coverage is unknown. Current plan is not historical proof.",days,last_3_days:summarize(shift(asOf,-2),asOf),last_7_days:summarize(shift(asOf,-6),asOf),prior_7_days:summarize(shift(asOf,-13),shift(asOf,-7)),recent_deviations:deviations};
 }
+
+/* Lossless numeric workload tuples keep the existing AI context budget. */
+export function compactCoachAccountability(a){
+ const columns=["registered_items","possible_overlap","strength_sets","known_rir_sets","rir_0_2_sets","primary_muscle_sets","garmin_minutes","garmin_minutes_n","garmin_load","garmin_load_n","garmin_sessions"];
+ const tuple=x=>columns.map(k=>x[k]??null);
+ const sport_columns=["sport","source","possible_overlap","minutes","load"];
+ return {version:2,as_of:a.as_of,method:a.method,load_columns:columns,
+ day_columns:["date","current_plan_name","plan_type","planned_sets","upcoming_exercises","observed_load","sports","sports_omitted"],
+ sport_columns,days:a.days.map(d=>[d.date,d.plan?.name??null,d.plan?.type??null,d.plan?.planned_sets??null,d.date>=a.as_of?d.plan?.exercises??null:null,d.date<=a.as_of?tuple(d):null,d.sports?.map(x=>sport_columns.map(k=>x[k]??null))??null,d.sports_omitted??null]),
+ windows:{last_3_days:tuple(a.last_3_days),last_7_days:tuple(a.last_7_days),prior_7_days:tuple(a.prior_7_days)},recent_deviations:a.recent_deviations};
+}
