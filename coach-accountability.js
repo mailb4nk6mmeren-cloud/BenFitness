@@ -74,6 +74,9 @@ function bfBudgetOpen(){
  load();
 }
 const bfBudgetBaseCard=acCard;
-acCard=function(){const c=bfBudgetBaseCard();if(bfToken)c.append(btn('AI-budget & tokens',bfBudgetOpen,'full'));return c};
+acCard=function(){const c=bfBudgetBaseCard();if(bfToken){
+ if(!psKnown||!psRemote){const m=el('div',undefined,'d-insight');m.append(el('strong','Trainingsschema voor automatische coach'),el('p',psKnown?'Je schema staat nog niet in de cloud. Automatische analyses kennen je planning daardoor niet.':'De cloudstatus van je trainingsschema is nog niet bevestigd.','muted'),btn('Schema controleren in Profiel',()=>p8Go('profile'),'full'));c.append(m)}
+ c.append(btn('AI-budget & tokens',bfBudgetOpen,'full'))
+ }return c};
 const bfBudgetBaseProfile=p8Profile;
 p8Profile=function(){bfBudgetBaseProfile();if(bfToken)app.append(add(card(),el('h3','AI-verbruik'),btn('AI-budget & tokens',bfBudgetOpen,'full')))};
