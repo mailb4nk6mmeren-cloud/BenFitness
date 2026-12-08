@@ -63,30 +63,30 @@ function txSuggestion(e,s,prev){
  return 'Houd het gewicht gelijk en probeer binnen het doelbereik meer herhalingen te halen.';
 }
 function txSetText(r){return (r.kg===''?'–':r.kg)+' kg × '+(r.reps||'–')+(r.rir!==''&&r.rir!=null?' · RIR '+r.rir:'')}
-function txFinish(s){
+function txFinish(s,outcome=null){
  if(s.finished)return;
  if(s.type!=='strength'){finishWorkout(s,false);return}
  document.activeElement?.blur();
  const entries=s.ex.flatMap(e=>[...txWarmups(e).map((r,i)=>({e,r,i,warm:true})),...e.rows.map((r,i)=>({e,r,i,warm:false}))]).filter(x=>validSet(x.r));
  if(!entries.length){let {sheet,close}=modal('Nog geen geldige sets');sheet.append(el('p','Vul voor minstens één uitgevoerde werkset of warming-upset gewicht en herhalingen in.'),btn('Terug',close,'primary full'));return}
  let {sheet,close}=modal('Bevestig uitgevoerde sets'),picked=new Set(entries.filter(x=>marked(x.r)&&!x.r.excluded).map(x=>x.r)),checks=[];
- const total=el('p','','muted'),submit=btn('Bevestig en sla workout op',()=>{if(!picked.size)return;close();txCommit(s,picked)},'primary full');
+ const total=el('p','','muted'),submit=btn('Bevestig en sla workout op',()=>{if(!picked.size)return;close();txCommit(s,picked,outcome)},'primary full');
  const refresh=()=>{total.textContent=picked.size+' van '+entries.length+' geldige sets geselecteerd. Niet-geselecteerde sets blijven lokaal bewaard maar tellen niet mee. Warming-ups tellen niet als werksets.';submit.disabled=!picked.size;checks.forEach(([r,c])=>c.checked=picked.has(r))};
- sheet.append(el('p','Selecteer alleen wat je echt hebt uitgevoerd. Vooraf ingevulde sets zijn niet automatisch uitgevoerd.'),row(btn('Alles uitgevoerd',()=>{entries.forEach(x=>picked.add(x.r));refresh()}),btn('Selectie wissen',()=>{picked.clear();refresh()})),total);
+ sheet.append(el('p',s.name+' · Uitvoerdatum: '+dateFmt(s.date)),el('p','Selecteer alleen wat je echt hebt uitgevoerd. Vooraf ingevulde sets zijn niet automatisch uitgevoerd.'),row(btn('Alles uitgevoerd',()=>{entries.forEach(x=>picked.add(x.r));refresh()}),btn('Selectie wissen',()=>{picked.clear();refresh()})),total);
  for(const {e,r,i,warm} of entries){const c=el('input');c.type='checkbox';c.style.width='auto';c.style.minHeight='28px';c.onchange=()=>{if(c.checked)picked.add(r);else picked.delete(r);refresh()};const l=el('label',undefined,'tx-confirm-row');l.append(c,el('span',e.name+' · '+(warm?'warming-up ':'werkset ')+(i+1)+' · '+txSetText(r)));sheet.append(l);checks.push([r,c])}
  sheet.append(submit);refresh();
 }
 requestFinish=txFinish;
-function txCommit(s,picked){
+function txCommit(s,picked,outcome=null){
  if(s.finished||!picked.size)return;
- const rows=s.ex.flatMap(txAllRows),snapshot=rows.map(r=>[r,{...r}]),oldFinished=s.finished,oldTime=s.finishedAt;
+ const rows=s.ex.flatMap(txAllRows),snapshot=rows.map(r=>[r,{...r}]),oldFinished=s.finished,oldTime=s.finishedAt,oldCompletion=s.completion;
  for(const r of rows){r.done=picked.has(r)&&validSet(r);if(r.done){delete r.excluded;delete r.plannedCopy}else r.excluded=true}
  if(!rows.some(r=>r.done)){for(const [r,old] of snapshot){Object.keys(r).forEach(k=>delete r[k]);Object.assign(r,old)}return}
- s.finished=true;s.finishedAt=new Date().toISOString();
- if(!save()){for(const [r,old] of snapshot){Object.keys(r).forEach(k=>delete r[k]);Object.assign(r,old)}s.finished=oldFinished;if(oldTime===undefined)delete s.finishedAt;else s.finishedAt=oldTime;showError('Workout niet opgeslagen; je invoer is behouden.');return}
+ s.finished=true;s.finishedAt=new Date().toISOString();if(outcome)s.completion=outcome;else delete s.completion;
+ if(!save()){for(const [r,old] of snapshot){Object.keys(r).forEach(k=>delete r[k]);Object.assign(r,old)}s.finished=oldFinished;if(oldCompletion===undefined)delete s.completion;else s.completion=oldCompletion;if(oldTime===undefined)delete s.finishedAt;else s.finishedAt=oldTime;showError('Workout niet opgeslagen; je invoer is behouden.');return}
  if(p8Timer)p8TimerStop();render();const {sheet,close}=modal('Workout opgeslagen');
  const selected=s.ex.flatMap(e=>e.rows.filter(r=>savedSet(s,r)).map(r=>({e,r}))),volume=selected.filter(x=>dMode(x.e)==='load').reduce((a,x)=>a+num(x.r.kg)*num(x.r.reps),0);
- sheet.append(el('h3',s.name),el('p',selected.length+' uitgevoerde werksets · '+txWarmCount(s)+' warming-upsets · '+s.ex.filter(e=>txAllRows(e).some(r=>savedSet(s,r))).length+' oefeningen'),el('p',selected.some(x=>dMode(x.e)==='load'&&num(x.r.kg)>0)?'Extern werksetvolume: '+Math.round(volume*100)/100+' kg (gewicht × reps; alleen externe belasting).':'Geen gemeten extern werksetvolume.','muted'));
+ sheet.append(el('h3',s.name),...(outcome?[el('p',bfOutcomeLabel(outcome),'muted')]:[]),el('p',selected.length+' uitgevoerde werksets · '+txWarmCount(s)+' warming-upsets · '+s.ex.filter(e=>txAllRows(e).some(r=>savedSet(s,r))).length+' oefeningen'),el('p',selected.some(x=>dMode(x.e)==='load'&&num(x.r.kg)>0)?'Extern werksetvolume: '+Math.round(volume*100)/100+' kg (gewicht × reps; alleen externe belasting).':'Geen gemeten extern werksetvolume.','muted'));
  const prs=[];
  for(const e of s.ex){if(dMode(e)!=='load')continue;const old=Object.values(state.logs).filter(w=>w!==s&&finishedLike(w)&&w.date<s.date).flatMap(w=>(w.ex||[]).filter(x=>x.id===e.id).flatMap(x=>x.rows.filter(r=>savedSet(w,r)).map(r=>num(r.kg))));const current=e.rows.filter(r=>savedSet(s,r)).map(r=>num(r.kg));if(old.length&&current.length&&Math.max(...current)>Math.max(...old))prs.push(e.name+' · '+Math.max(...current)+' kg')}
  if(prs.length)sheet.append(el('h3','Nieuwe hoogste geregistreerde gewichten'),...prs.map(p=>el('p',p,'muted')));
