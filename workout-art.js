@@ -20,7 +20,9 @@ function bfWorkoutArtKeys(type,name,activity='',completedSport=''){
    return out;
   });
   const actual=sports(completedSport),selected=sports(activity),planned=sports(name);
-  return unique(actual.length?actual:selected.length?selected:planned).slice(0,2).length?unique(actual.length?actual:selected.length?selected:planned).slice(0,2):['other'];
+  const chosen=unique(actual.length?actual:selected.length?selected:planned);
+  if(chosen.length===2&&chosen.includes('run')&&chosen.includes('mtb'))return ['run-mtb'];
+  return chosen.length?chosen.slice(0,2):['other'];
  }
  return ['other'];
 }
@@ -33,7 +35,8 @@ p8Today=function(){
  if(!p||p.type==='rest'||local?.completion?.status==='skipped')return;
  // Use the existing completion display, never import or mutate Garmin records.
  const actual=card.dataset.completion==='garmin'?card.querySelector('.bf-workout-copy h2')?.textContent:'';
- const keys=bfWorkoutArtKeys(p.type,p.name,local?.activity,actual);
+ const confirmedLocal=local?.finished===true?local.activity:'';
+ const keys=bfWorkoutArtKeys(p.type,p.name,confirmedLocal,actual);
  if(!keys.length)return;
  const original=[...thumb.childNodes];
  thumb.dataset.workoutArt=keys.join('+');thumb.replaceChildren();

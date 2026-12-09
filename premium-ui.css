@@ -61,3 +61,6 @@ body[data-tab=today] header.bf-brand .version{font-size:12px;padding:5px 11px;ba
 
 /* Display-only workout imagery. Two scheduled sports share the thumbnail. */
 .bf-workout-thumb[data-workout-art]{display:flex;gap:0;align-items:stretch;background:#141a13;position:relative;border:1px solid #42542b}.bf-workout-thumb[data-workout-art] img{display:block;width:0;min-width:0;flex:1 1 0;height:100%;object-fit:cover;object-position:center}.bf-workout-thumb[data-workout-art] img+img{border-left:1px solid var(--accent)}
+
+/* Preserve the entire approved portrait artwork within the compact Today tile. */
+.bf-workout-thumb[data-workout-art='run-mtb'] img{object-fit:contain;background:#090e09}
