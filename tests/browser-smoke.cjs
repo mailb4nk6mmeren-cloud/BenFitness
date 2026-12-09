@@ -5,8 +5,8 @@ const http=require('node:http');
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const root=path.resolve(__dirname,'..');
-const files=new Set(['index.html','performance.js','data-init.js','plan-sync.js','activity-model.js','activity-log.js','training-experience.js','recovery.js','body-composition.js','personal-coach.js','premium-ui.css','premium-ui.js','cardio-completion.js','performance-followup.js','evidence-sources.js','coach-accountability.js','exercise-art-1.js','exercise-art-2.js','exercise-art-3.js','exercise-photos.js','EXERCISE-ART-LICENSE.md','sw.js','manifest.webmanifest','icon.png','icon-benfitness-192.png','icon-benfitness-512.png']);
-const types={'.css':'text/css; charset=utf-8','.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.png':'image/png','.webmanifest':'application/manifest+json','.md':'text/plain; charset=utf-8'};
+const files=new Set(['index.html','performance.js','data-init.js','plan-sync.js','activity-model.js','activity-log.js','training-experience.js','recovery.js','body-composition.js','personal-coach.js','premium-ui.css','premium-ui.js','cardio-completion.js','performance-followup.js','evidence-sources.js','coach-accountability.js','exercise-art-1.js','exercise-art-2.js','exercise-art-3.js','exercise-photos.js','EXERCISE-ART-LICENSE.md','sw.js','manifest.webmanifest','icon.png','icon-benfitness-192.png','icon-benfitness-512.png','workout-art.js','workout-upper.jpg','workout-lower.jpg','workout-push.jpg','workout-pull.jpg','workout-swim.jpg','workout-mtb.jpg','workout-run.jpg','workout-run-mtb.jpg','workout-other.jpg']);
+const types={'.css':'text/css; charset=utf-8','.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.jpg':'image/jpeg','.png':'image/png','.webmanifest':'application/manifest+json','.md':'text/plain; charset=utf-8'};
 const server=http.createServer(async(req,res)=>{try{let p=new URL(req.url,'http://localhost').pathname.slice(1)||'index.html';if(!files.has(p)){res.writeHead(404);res.end();return}let bytes=await fs.readFile(path.join(root,p));res.writeHead(200,{'Content-Type':types[path.extname(p)]||'application/octet-stream'});res.end(bytes)}catch{res.writeHead(500);res.end()}});
 (async()=>{
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -49,6 +49,7 @@ const server=http.createServer(async(req,res)=>{try{let p=new URL(req.url,'http:
   await page.locator('.bf-quick-actions').getByRole('button',{name:'Trainingen',exact:true}).click();
   assert.equal(await page.evaluate(()=>tab),'train');
   await page.getByRole('button',{name:'Vandaag',exact:true}).click();
+  const artwork=await page.evaluate(async()=>{const d=localDate(),i=(new Date(d+'T12:00:00').getDay()+6)%7,k=d+'|'+i,p=state.plan[i],log=state.logs[k];delete state.logs[k];state.plan[i]={name:'Hardlopen / MTB',type:'cardio',ex:[]};render();const thumb=app.querySelector('.bf-workout-thumb'),imgs=[...thumb.querySelectorAll('img')];await Promise.all(imgs.map(im=>im.decode()));const result={keys:thumb.dataset.workoutArt,count:imgs.length,valid:imgs.every(im=>im.naturalWidth>0)};state.plan[i]=p;if(log)state.logs[k]=log;else delete state.logs[k];render();return result});assert.deepEqual(artwork,{keys:'run-mtb',count:1,valid:true});
   console.log('PASS premium dashboard artwork, true sync states, actual plan and all navigation actions');
 
   await page.getByRole('button',{name:'Training',exact:true}).click();
@@ -319,6 +320,8 @@ const server=http.createServer(async(req,res)=>{try{let p=new URL(req.url,'http:
  assert.deepEqual(matchCases,[1,0,0,0,0,0]);
  await page.evaluate(()=>{const d=localDate(),i=(new Date(d+'T12:00:00').getDay()+6)%7;window.__completionFixture={d,i,plan:clone(state.plan[i]),logs:JSON.stringify(state.logs),records:bfRecords.slice()};state.plan[i]={name:'Hardlopen / MTB',type:'cardio',note:'Duurloop',ex:[]};delete state.logs[d+'|'+i];bfRecords.push({record_type:'activity',record_date:d,external_id:'fixture-complete',payload:{activityType:{typeKey:'running'},duration:2338,distance:5917,averageHR:156,averageSpeed:2.53}});render()});
  await page.locator('.bf-workout-card[data-completion=garmin]').waitFor();
+ assert.equal(await page.locator('.bf-workout-thumb').getAttribute('data-workout-art'),'run');
+ assert.equal(await page.locator('.bf-workout-thumb img').count(),1);
  assert.match(await page.locator('.bf-workout-card').innerText(),/Workout voltooid/i);
  assert.match(await page.locator('.bf-workout-card').innerText(),/Goed gedaan/);
  await page.getByRole('button',{name:'Bekijk Garmin-training',exact:true}).click();
