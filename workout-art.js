@@ -46,3 +46,23 @@ p8Today=function(){
   img.src='./workout-'+key+'.jpg';thumb.append(img);
  }
 };
+
+/* Training-page artwork uses the selected session, not today's calendar date. */
+const bfArtBaseTrain=train;
+train=function(){
+ bfArtBaseTrain();
+ const local=state.logs[date+'|'+day],p=local||state.plan[day];
+ if(!p||p.type==='rest'||local?.completion?.status==='skipped')return;
+ const hero=app.querySelector('.studio-hero')||app.querySelector('.bf-cardio-completion');
+ if(!hero)return;
+ const actual=hero.classList.contains('bf-cardio-completion')?bfCardioMatchForDate(date,day).map(x=>x.sport).join(' / '):'';
+ const keys=bfWorkoutArtKeys(p.type,p.name,local?.finished===true?local.activity:'',actual);
+ if(!keys.length)return;
+ const art=el('div',undefined,'bf-training-hero-art');art.setAttribute('aria-hidden','true');
+ for(const key of keys){
+  const img=document.createElement('img');img.alt='';img.decoding='async';
+  img.onerror=()=>{hero.classList.remove('bf-training-hero');delete hero.dataset.workoutArt;art.remove()};
+  img.src='./workout-'+key+'.jpg';art.append(img);
+ }
+ hero.classList.add('bf-training-hero');hero.dataset.workoutArt=keys.join('+');hero.prepend(art);
+};
