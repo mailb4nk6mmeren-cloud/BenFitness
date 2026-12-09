@@ -64,13 +64,13 @@ const server=http.createServer(async(req,res)=>{try{let p=new URL(req.url,'http:
         day=i;date='2026-11-'+String(23+i).padStart(2,'0');render();
         const hero=app.querySelector('.studio-hero'),img=hero?.querySelector('.bf-training-hero-art img');
         if(img)await img.decode();
-        results.push({key:hero?.dataset.workoutArt||null,decoded:img?img.naturalWidth>0:true,overflow:document.documentElement.scrollWidth>innerWidth+2});
+        const art=hero?.querySelector('.bf-training-hero-art'),style=art?getComputedStyle(art):null;results.push({key:hero?.dataset.workoutArt||null,decoded:img?img.naturalWidth>0:true,overflow:document.documentElement.scrollWidth>innerWidth+2,fade:style?((style.maskImage||style.webkitMaskImage||'').includes('linear-gradient')):true,fit:img?getComputedStyle(img).objectFit==='cover':true,layer:art?getComputedStyle(hero.querySelector('h2')).zIndex==='1':true});
       }
     }finally{date=oldDate;day=oldDay;state.logs=oldLogs;state.plan=oldPlan;render()}
     return results;
   });
   assert.deepEqual(heroArtwork.map(x=>x.key),['upper','swim','lower',null,'push','pull','run-mtb']);
-  assert.ok(heroArtwork.every(x=>x.decoded&&!x.overflow),'training hero images decode and remain responsive');
+  assert.ok(heroArtwork.every(x=>x.decoded&&!x.overflow&&x.fade&&x.fit&&x.layer),'training hero images decode, use smooth alpha masking, remain responsive and preserve text layer');
   console.log('PASS all weekly training header images including Sunday and rest fallback');
   assert.ok(await page.locator('.fx-ex-card img').count()>=8);
   assert.equal(await page.evaluate(()=>Array.from(new Set(defaults.flatMap(d=>d.ex.map(e=>e.name)))).filter(name=>{let slug=p8ArtSlug({name});return !slug||!(window.BF_EXERCISE_ART?.[slug]||window.BF_EXERCISE_PHOTOS?.[slug])}).length),0);
