@@ -5,7 +5,7 @@ const http=require('node:http');
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const root=path.resolve(__dirname,'..');
-const files=new Set(['index.html','performance.js','data-init.js','plan-sync.js','activity-model.js','activity-log.js','training-experience.js','recovery.js','body-composition.js','personal-coach.js','premium-ui.css','premium-ui.js','cardio-completion.js','performance-followup.js','evidence-sources.js','coach-accountability.js','exercise-art-1.js','exercise-art-2.js','exercise-art-3.js','exercise-photos.js','EXERCISE-ART-LICENSE.md','sw.js','manifest.webmanifest','icon.png']);
+const files=new Set(['index.html','performance.js','data-init.js','plan-sync.js','activity-model.js','activity-log.js','training-experience.js','recovery.js','body-composition.js','personal-coach.js','premium-ui.css','premium-ui.js','cardio-completion.js','performance-followup.js','evidence-sources.js','coach-accountability.js','exercise-art-1.js','exercise-art-2.js','exercise-art-3.js','exercise-photos.js','EXERCISE-ART-LICENSE.md','sw.js','manifest.webmanifest','icon.png','icon-benfitness-192.png','icon-benfitness-512.png']);
 const types={'.css':'text/css; charset=utf-8','.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.png':'image/png','.webmanifest':'application/manifest+json','.md':'text/plain; charset=utf-8'};
 const server=http.createServer(async(req,res)=>{try{let p=new URL(req.url,'http://localhost').pathname.slice(1)||'index.html';if(!files.has(p)){res.writeHead(404);res.end();return}let bytes=await fs.readFile(path.join(root,p));res.writeHead(200,{'Content-Type':types[path.extname(p)]||'application/octet-stream'});res.end(bytes)}catch{res.writeHead(500);res.end()}});
 (async()=>{
