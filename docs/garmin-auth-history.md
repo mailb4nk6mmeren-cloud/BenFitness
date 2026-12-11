@@ -1,0 +1,2 @@
+# Private Garmin authentication history
+Metadata only, retained for 90 days when new events are captured. One final diagnostic per exchange; not a log of every scheduler tick or every HTTP request. Seeds only existing last-success/failure snapshots when available. Invoker trigger is fail-open for normal database errors; does not make external requests. No frontend or API access. Rollback: disable `benfitness_auth_history_capture` on `public.benfitness_garmin_token_state`; preserve private table for audit. No token state changes.
