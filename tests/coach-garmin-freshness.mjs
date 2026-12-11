@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {coachGarminFreshness,coachGarminWarning} from '../server/coach-garmin-freshness.mjs';
+const date='2026-12-11',now=Date.parse('2026-12-11T09:52:00Z');
+const rows=[{record_type:'sleep',record_date:'2026-12-09'},{record_type:'sleep',record_date:'2026-12-12'},{record_type:'hrv',record_date:'2026-12-09'},{record_type:'__proto__',record_date:date}];
+let f=coachGarminFreshness(rows,date,'2026-12-09T16:30:05Z',now);
+assert.equal(f.status,'stale');assert.equal(f.age_hours,41);assert.equal(f.last_record_dates.sleep,'2026-12-09');assert.equal(f.last_record_dates.daily_health,null);
+assert.ok(coachGarminWarning(f,date,'day').includes('41 uur'));assert.equal(coachGarminWarning(f,date,'chat'),'');
+f=coachGarminFreshness(['sleep','hrv','body_battery','daily_health'].map(record_type=>({record_type,record_date:date})),date,'2026-12-11T09:00:00Z',now);
+assert.equal(f.status,'recent');assert.equal(coachGarminWarning(f,date,'morning'),'');
+f=coachGarminFreshness([{record_type:'sleep',record_date:date}],date,'2026-12-11T09:00:00Z',now);
+assert.ok(coachGarminWarning(f,date,'day').includes('HRV'));assert.ok(!coachGarminWarning(f,date,'day').includes('voor slaap'));
+assert.equal(coachGarminFreshness([],date,null,now).status,'unknown');
+assert.equal(coachGarminFreshness([],date,'2026-12-12T09:00:00Z',now).status,'unknown');
+assert.equal(coachGarminFreshness([],date,'2026-12-10T09:52:00Z',now).status,'stale');
+console.log('PASS stale, recent, partial, future, unknown, 24-hour boundary and report notice');
