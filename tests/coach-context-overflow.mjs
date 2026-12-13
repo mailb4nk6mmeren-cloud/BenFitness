@@ -1,0 +1,12 @@
+import assert from "node:assert/strict";
+import {compactAccountabilityTuples,compactOverflowHistory} from "../server/coach-context-overflow.mjs";
+const a={day_columns:["date","current_plan_name","plan_type","planned_sets","upcoming_exercises","observed_load","sports","sports_omitted"],days:[["2026-12-13","Test","strength",10,Array.from({length:8},(_,i)=>"ex"+i),[10,0,null],Array.from({length:9},(_,i)=>["sport"+i]),2]],recent_deviations:[{status:"skipped",reason:"illness",detail:"x".repeat(150)}]};
+compactAccountabilityTuples(a);
+assert.equal(a.days[0][4].length,5);assert.equal(a.days[0][6].length,5);assert.equal(a.days[0][7],6);assert.equal(a.upcoming_exercises_omitted["2026-12-13"],3);assert.deepEqual(a.days[0][5],[10,0,null]);assert.equal(a.recent_deviations[0].reason,"illness");assert.equal(a.recent_deviations[0].detail.length,100);
+const copy=JSON.stringify(a);compactAccountabilityTuples(a);assert.equal(JSON.stringify(a),copy);
+const d={garmin:{coverage:{sleep:1},recent_activities:[{date:"2026-12-13"}],sleep_hours:{n:1}},health_context:{sleep_hours:{today:{value:7.5}}},training_accountability:a,recovery_journal:{recent_complaints:[{rest_pain:0}]},garmin_freshness:{status:"recent"},current_goal:{limitations:"test"},recent_7_days:{garmin:{coverage:{sleep:7}}}};
+const critical=JSON.stringify([d.health_context,d.training_accountability,d.recovery_journal,d.garmin_freshness,d.current_goal,d.recent_7_days]);
+compactOverflowHistory(d,"day",(_n,f)=>f(),()=>{});
+assert.equal(d.garmin.recent_activities_omitted,1);assert.equal(d.garmin.coverage.sleep,1);assert.equal(d.garmin.sleep_hours,undefined);
+assert.equal(JSON.stringify([d.health_context,d.training_accountability,d.recovery_journal,d.garmin_freshness,d.current_goal,d.recent_7_days]),critical);
+console.log("PASS coach overflow tuple and preservation tests");
