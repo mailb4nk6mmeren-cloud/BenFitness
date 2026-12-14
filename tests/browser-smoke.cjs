@@ -464,11 +464,15 @@ const server=http.createServer(async(req,res)=>{try{let p=new URL(req.url,'http:
  await page.evaluate(()=>{document.getElementById('fixture-advanced-report')?.remove();delete window.__pfReport});memoryRows=[];
  console.log('PASS cardio report section, explicit follow-up, adapted status, stable record, no paid AI and legacy reports');
  await page.evaluate(()=>{const report={id:'fixture-evidence',kind:'day',status:'completed',period_end:'2026-12-06',report:'## Jouw coachadvies\nMeer sets [E01].\n## Jouw acties\n- Registreer je sets.\n## Wetenschappelijke bronnen\n- [E01] ACSM 2026 · krachttraining — https://pubmed.ncbi.nlm.nih.gov/41843416/\n- [E01] ACSM 2026 · krachttraining — https://evil.invalid/\n- [E03] INTERLIVE 2022 · VO₂ max wearables — https://pubmed.ncbi.nlm.nih.gov/35072942/'};const root=acReportView(report,false);root.id='fixture-evidence-report';app.append(root);const chat=bfEvidenceChatBody('Antwoord [E01].\n## Wetenschappelijke bronnen\n- [E01] ACSM 2026 · krachttraining — https://pubmed.ncbi.nlm.nih.gov/41843416/');chat.id='fixture-evidence-chat';app.append(chat)});
- const ev=page.locator('#fixture-evidence-report');await ev.getByText('Wetenschappelijke bronnen',{exact:true}).click();
- assert.equal(await ev.locator('.bf-evidence-sources a').count(),1);assert.equal(await ev.locator('.bf-evidence-sources a').getAttribute('href'),'https://pubmed.ncbi.nlm.nih.gov/41843416/');
- assert.equal(await page.locator('#fixture-evidence-chat a').count(),1);
+ const ev=page.locator('#fixture-evidence-report');
+ assert.equal(await ev.getByText('Wetenschappelijke bronnen',{exact:true}).count(),0);
+ assert.equal(await ev.locator('a').count(),0);assert.doesNotMatch(await ev.innerText(),/\[E\d+\]|evil\.invalid|pubmed/);
+ assert.equal(await page.locator('#fixture-evidence-chat a').count(),0);assert.doesNotMatch(await page.locator('#fixture-evidence-chat').innerText(),/\[E\d+\]|Wetenschappelijke bronnen/);
+ await page.evaluate(()=>{const report={id:'fixture-human',kind:'day',status:'completed',period_end:'2026-12-14',report:'**Garmin-gegevens:** Geen record.\n\n## Jouw coachadvies\nJe hebt rust nodig. **Hoe voel je je?** [E01]\n## Gezondheid & herstel\nHerstel eerst.\n## Jouw acties\n1. Rust vandaag.\n2. Kijk morgen opnieuw.\n## Wetenschappelijke bronnen\n- [E01] Test'};const root=acReportView(report,false);root.id='fixture-human-report';app.append(root)});
+ const human=page.locator('#fixture-human-report');assert.equal(await human.locator('.ac-lead-box strong').innerText(),'Hoe voel je je?');assert.equal(await human.locator('ol li').count(),2);assert.match(await human.innerText(),/Garmin-gegevens: Geen record/);assert.doesNotMatch(await human.innerText(),/##|\*\*|\[E01\]|Wetenschappelijke bronnen/);
+ await page.evaluate(()=>document.getElementById('fixture-human-report')?.remove());
  await page.evaluate(()=>{document.getElementById('fixture-evidence-report')?.remove();document.getElementById('fixture-evidence-chat')?.remove()});
- assert.equal(requests.length,3);console.log('PASS evidence report links, rejected unknown URL, pending correction exclusion and chat display');
+ assert.equal(requests.length,3);console.log('PASS hidden evidence, preserved warning, formatted headings/bold/list and chat');
 
 
  await page.getByRole('button',{name:'Profiel',exact:true}).click();

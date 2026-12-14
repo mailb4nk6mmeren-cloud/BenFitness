@@ -7,7 +7,7 @@ async function pfFollowupId(reportId,action){
  return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20,32)].join('-');
 }
 function pfFollowupActions(report){
- const section=acSections(report)?.find(s=>s.title==='Jouw acties');
+ const section=acSections(report,true)?.find(s=>s.title==='Jouw acties');
  return [...new Set((section?.body||'').split(/\r?\n/).filter(l=>/^\s*[-*]\s+/.test(l)).map(l=>l.replace(/^\s*[-*]\s+/,'').trim()).filter(Boolean))].slice(0,3);
 }
 async function pfFollowupOpen(r,action){
@@ -40,7 +40,7 @@ async function pfFollowupOpen(r,action){
   finally{busy=false;if(alive())button.disabled=status.disabled=notes.disabled=false}
  },'primary full');
  button.disabled=status.disabled=notes.disabled=true;
- sheet.append(el('p',action),rcLabel('Status',status),rcLabel('Resultaat / terugkoppeling',notes),el('small','Alleen door jou bevestigde opvolging wordt opgeslagen. Geen betaalde analyse.'),button,message);
+ sheet.append(el('p',bfCoachPlainText(action)),rcLabel('Status',status),rcLabel('Resultaat / terugkoppeling',notes),el('small','Alleen door jou bevestigde opvolging wordt opgeslagen. Geen betaalde analyse.'),button,message);
  const base=bfURL+'/rest/v1/benfitness_coach_memory';
  let id='',url='';
  try{
@@ -62,7 +62,7 @@ acReportView=function(r,compact=false){
  const box=root.querySelector('.ac-action-box'),actions=pfFollowupActions(r.report),items=box?.querySelectorAll('li');
  if(!box||!actions.length||!items?.length)return root;
  for(const [i,action] of actions.entries()){
-  const li=Array.from(items).find(x=>x.textContent.trim()===action);
+  const li=Array.from(items).find(x=>x.textContent.trim()===bfCoachPlainText(action));
   if(li)li.append(btn('Opvolging registreren',()=>pfFollowupOpen(r,action),'pf-followup-button'));
  }
  return root;

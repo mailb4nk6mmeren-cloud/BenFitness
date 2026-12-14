@@ -12,10 +12,9 @@ function bfEvidenceSourceList(body){
  }
  return root;
 }
-function bfEvidenceChatBody(text){
- const parts=String(text||'').split(/\n## Wetenschappelijke bronnen\s*\n/);
- const root=el('div');root.append(el('p',parts[0]));
- if(parts.length===2){root.append(el('strong','Wetenschappelijke bronnen'),bfEvidenceSourceList(parts[1]))}
- else if(parts.length>2)root.append(el('p',parts.slice(1).join('\n')));
- return root;
+/* Keep the archived evidence audit intact; only the user-facing text is simplified. */
+function bfCoachDisplayText(text){
+ return String(text||'').split(/^\s*#{1,6}\s+(?:Wetenschappelijke bronnen|Bronnen|Referenties)\s*$/im)[0].replace(/[ \t]*\[E\d{1,5}\]/gi,'').replace(/[ \t]+([.,;:!?])/g,'$1').trim();
 }
+function bfCoachPlainText(text){return bfCoachDisplayText(text).replace(/\*\*([^*\n]+)\*\*/g,'$1')}
+function bfEvidenceChatBody(text){return acReportBody(bfCoachDisplayText(text))}
