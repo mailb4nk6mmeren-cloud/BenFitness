@@ -1,0 +1,17 @@
+import assert from "node:assert/strict";
+import {coachOutcomeContext,coachOutcomeNotice,insertOutcomeNotice} from "../server/coach-outcome-context.mjs";
+const d="2026-12-14",l={key:"2026-12-13|6",date:"2026-12-13",workout:"Run",status:"skipped",reason:"illness",detail:"unwell",planned_sets:null};
+let a=coachOutcomeContext([], [l], d);
+assert.equal(a.items.length,1);assert.equal(a.items[0].reason,"illness");assert.equal(a.items[0].source,"device_report");assert.equal(a.items[0].performed_sets,null);
+const row={workout_key:l.key,record_date:l.date,payload:{finished:true,name:l.workout,type:"cardio",completion:{status:l.status,reason:l.reason,detail:l.detail,planned_sets:null}}};
+a=coachOutcomeContext([row],[l],d);assert.equal(a.items.length,1);assert.equal(a.items[0].source,"cloud_and_device");
+a=coachOutcomeContext([row],[{...l,reason:"time"}],d);assert.equal(a.items.length,2);assert.ok(a.items.every(x=>x.conflict));
+a=coachOutcomeContext([{...row,payload:{...row.payload,completion:null}}],[l],d);assert.equal(a.items[0].conflict,true);
+assert.equal(coachOutcomeContext([], [{...l,date:"2026-12-15",key:"2026-12-15|1"},{...l,date:"2026-12-01",key:"2026-12-01|1"},{...l,key:"bad"},{...l,reason:"invalid"}],d).items.length,0);
+const notice=coachOutcomeNotice(coachOutcomeContext([], [l],d).items,d,"day");
+assert.match(notice,/Ziekte gemeld.*13-12/);assert.match(notice,/oorzakelijk verband is niet vastgesteld/);
+assert.equal(coachOutcomeNotice([l],d,"chat"),"");
+assert.match(insertOutcomeNotice("## Jouw coachadvies\nText",notice),/^## Jouw coachadvies\n\nZiekte gemeld/);
+const many=Array.from({length:10},(_,i)=>({...l,key:"2026-12-"+(i<7?"14":"13")+"|"+(i%7),date:"2026-12-"+(i<7?"14":"13"),reason:i===9?"illness":"time"}));
+a=coachOutcomeContext([],many,d);assert.equal(a.items.length,8);assert.equal(a.omitted,2);assert.ok(a.items.some(x=>x.reason==="illness"));
+console.log("PASS local/cloud coach outcome, deduplication, conflict, retention and notice tests");
