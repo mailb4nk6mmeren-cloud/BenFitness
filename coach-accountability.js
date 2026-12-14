@@ -27,7 +27,7 @@ function bfOutcomeModal(s){
   if(p8Timer)p8TimerStop();render();status('Trainingsuitkomst opgeslagen. '+(bfToken&&bcSettings().enabled?'Cloudsync volgt.':'Nog lokaal; cloudsync staat niet aan.'));
  },'primary full');submit.disabled=true;
  const outcomeSelect=sel([['partial','Gedeeltelijk uitgevoerd'],['skipped','Niet uitgevoerd']],kind,v=>kind=v),reasonSelect=sel([['','Kies een reden'],...bfOutcomeReasons],reason,v=>{reason=v;submit.disabled=!reason});outcomeSelect.setAttribute('aria-label','Uitkomst');reasonSelect.setAttribute('aria-label','Reden');
- sheet.append(el('p',s.name+' · '+dateFmt(s.date)),lab('Uitkomst',outcomeSelect),lab('Reden',reasonSelect),lab('Toelichting (optioneel)',detailInput),el('small','Alleen werkelijk uitgevoerde sets tellen mee. De reden gaat met de workout mee naar je privécloud als upload is ingeschakeld; de coach kan die bij volgende analyses gebruiken.'),submit);
+ sheet.append(el('p',s.name+' · '+dateFmt(s.date)),lab('Uitkomst',outcomeSelect),lab('Reden',reasonSelect),lab('Toelichting (optioneel)',detailInput),el('small','Alleen werkelijk uitgevoerde sets tellen mee. De reden gaat met de workout mee naar je privécloud als upload is ingeschakeld. Bij een handmatige coachanalyse worden recente lokale afwijkingen met jouw toestemming ook rechtstreeks meegenomen.'),submit);
 }
 const bfOutcomeBaseTrain=train;
 train=function(){
