@@ -428,24 +428,35 @@ let gen=bfGeneration;acBusy=true;acError='';acMessage='';acRender();try{if(!awai
 
 /* Render AI-generated text as text nodes only. Legacy reports remain readable. */
 const acHeadings=['Jouw coachadvies','Training & progressie','Conditie & duurvermogen','Gezondheid & herstel','Gewicht & voeding','Jouw acties','Technische verdieping','Wetenschappelijke bronnen'];
-function acSections(report){
- let source=String(report||'').trim(),sections=[],current=null;
+function acSections(report,internal=false){
+ let source=internal?String(report||'').trim():bfCoachDisplayText(report),sections=[],current=null,preamble=[];
  for(let line of source.split(/\r?\n/)){
   let m=line.match(/^##\s+(.+?)\s*$/),title=m&&acHeadings.find(h=>h.toLowerCase()===m[1].trim().toLowerCase());
-  if(title){current={title,lines:[]};sections.push(current)}else if(current)current.lines.push(line);else if(line.trim())return null;
+  if(title){current={title,lines:[]};sections.push(current)}else if(current)current.lines.push(line);else if(line.trim())preamble.push(line);
  }
- return sections.length>=2&&sections[0].title===acHeadings[0]&&sections.every(x=>x.lines.some(l=>l.trim()))?sections.map(x=>({title:x.title,body:x.lines.join('\n').trim()})):null;
+ if(sections.length<2||sections[0].title!==acHeadings[0]||!sections.every(x=>x.lines.some(l=>l.trim())))return null;
+ const result=sections.map(x=>({title:x.title,body:x.lines.join('\n').trim()}));
+ if(preamble.length&&!internal){const target=result.find(x=>x.title==='Gezondheid & herstel')||result[0];target.body+='\n\n'+preamble.join('\n')}
+ return result;
 }
 function acLatestDay(){return acReports.filter(r=>r.status==='completed'&&['day','morning'].includes(r.kind)).slice().sort((a,b)=>String(b.started_at).localeCompare(String(a.started_at)))[0]||null}
-function acExcerpt(report,limit=340){let parsed=acSections(report),raw=parsed?parsed[0].body:String(report||'').trim().split(/\n\s*\n/)[0];return raw.length>limit?raw.slice(0,limit).replace(/\s+\S*$/,'')+'…':raw}
+function acExcerpt(report,limit=340){let parsed=acSections(report),raw=parsed?parsed[0].body:bfCoachDisplayText(report).split(/\n\s*\n/)[0];return raw.length>limit?raw.slice(0,limit).replace(/\s+\S*$/,'')+'…':raw}
+function acInline(node,text){
+ const parts=String(text).split(/(\*\*[^*\n]+\*\*)/g);
+ for(const part of parts){if(!part)continue;node.append(/^\*\*[^*\n]+\*\*$/.test(part)?el('strong',part.slice(2,-2)):document.createTextNode(part))}
+ return node;
+}
 function acReportBody(body){
- let root=el('div',undefined,'ac-copy');
- for(let group of String(body||'').trim().split(/\n\s*\n/)){
-  let lines=group.split(/\n/).filter(l=>l.trim());if(!lines.length)continue;
-  if(lines.every(l=>/^\s*[-*]\s+/.test(l))){let ul=el('ul');for(let l of lines)ul.append(el('li',l.replace(/^\s*[-*]\s+/,'')));root.append(ul)}
-  else root.append(el('p',lines.join('\n')));
+ const root=el('div',undefined,'ac-copy');let list=null,paragraph=[];
+ const flush=()=>{if(paragraph.length){root.append(acInline(el('p'),paragraph.join('\n')));paragraph=[]}list=null};
+ for(const line of bfCoachDisplayText(body).split(/\r?\n/)){
+  if(!line.trim()){flush();continue}
+  const heading=line.match(/^#{1,6}\s+(.+)$/),bullet=line.match(/^\s*([-*]|\d+\.)\s+(.+)$/);
+  if(heading){flush();root.append(acInline(el('h3'),heading[1]));continue}
+  if(bullet){if(paragraph.length)flush();const tag=/\d/.test(bullet[1])?'ol':'ul';if(!list||list.tagName.toLowerCase()!==tag){list=el(tag);root.append(list)}list.append(acInline(el('li'),bullet[2]));continue}
+  if(list)flush();paragraph.push(line);
  }
- return root
+ flush();return root
 }
 function acReportView(r,compact=false){
  let root=el('div',undefined,'ac-report-view'),date=localDate(),kind=acKinds.find(x=>x[0]===r.kind)?.[1]||r.kind;
@@ -456,7 +467,7 @@ function acReportView(r,compact=false){
  let lead=sections.find(x=>x.title==='Jouw coachadvies');let actions=sections.find(x=>x.title==='Jouw acties');
  if(lead){let box=el('section',undefined,'ac-lead-box');box.append(el('h3',lead.title),acReportBody(lead.body));root.append(box)}
  if(actions){let box=el('section',undefined,'ac-action-box');box.append(el('h3',actions.title),acReportBody(actions.body));root.append(box)}
- for(let section of sections.filter(x=>x!==lead&&x!==actions)){let detail=add(el('details',undefined,'ac-topic'),el('summary',section.title));detail.open=!compact&&section.title!=='Technische verdieping'&&section.title!=='Wetenschappelijke bronnen';detail.append(section.title==='Wetenschappelijke bronnen'?bfEvidenceSourceList(section.body):acReportBody(section.body));root.append(detail)}
+ for(let section of sections.filter(x=>x!==lead&&x!==actions&&x.title!=='Wetenschappelijke bronnen')){let detail=add(el('details',undefined,'ac-topic'),el('summary',section.title));detail.open=!compact&&section.title!=='Technische verdieping'&&section.title!=='Wetenschappelijke bronnen';detail.append(section.title==='Wetenschappelijke bronnen'?bfEvidenceSourceList(section.body):acReportBody(section.body));root.append(detail)}
  return root
 }
 
