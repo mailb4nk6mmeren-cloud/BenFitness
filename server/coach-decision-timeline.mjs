@@ -62,7 +62,7 @@ export function coachDecisionTimeline(cloud,g,local,recovery,localRecovery,a,row
  const today=w.filter(x=>x.date===a&&x.type!=="rest"),todayGarmin=ga.filter(x=>x[0]===a);
  const recent=w.filter(x=>x.date!==a).slice(0,6);
  const compact=(x,detail)=>[x.date,x.name,x.type,x.status,x.reason,x.sets,x.minutes,x.pain,x.next_pain,x.source,detail?x.exercise_excerpts:[],x.device_observation??null];
- return {as_of:a,workout_columns:["date","name","type","status","reason","work_sets","minutes","session_pain","next_day_pain","source","exercise_excerpts","conflicting_device_observation"],exercise_columns:["name","recorded_set_count","first_set_kg","first_set_reps_or_time","first_set_rir"],garmin_columns:["date","sport","minutes","average_hr","training_load"],today_workouts:today.slice(0,6).map(x=>compact(x,true)),today_workouts_omitted:Math.max(0,today.length-6),today_garmin:todayGarmin.slice(0,8),today_garmin_omitted:Math.max(0,todayGarmin.length-8),recent_workouts:recent.map((x,i)=>compact(x,i<2)),recent_garmin:ga.filter(x=>x[0]!==a).slice(0,5),illness_reports:illness,after_illness:lastIll?{since:lastIll,device_or_cloud_training_days:[...new Set(completed.filter(x=>x.date>lastIll).map(x=>x.date))],garmin_activity_days:[...new Set(ga.filter(x=>x[0]>lastIll).map(x=>x[0]))]}:null,pain_columns:["date","workout","session_pain","next_day_pain","source"],recent_explicit_pain:pain,training_window_columns:["start","end","recorded_log_days","recorded_log_sessions","garmin_days","garmin_activities","mean_garmin_minutes"],training_windows:windows,latest_region_observations:complaints(recovery,localRecovery,a),night_columns:["date","hrv_ms","sleep_hours","sleep_score"],latest_nights:nights.slice(0,4),window_columns:["start","end","hrv_mean","hrv_n","sleep_hours_mean","sleep_n","sleep_score_mean","score_n"],recovery_windows:latest?[window(day(latest,-2),latest),window(day(latest,-5),day(latest,-3)),...(lastIll?[window(lastIll,day(lastIll,2))]:[])]:[],latest_measurement_date:latest,cloud_device_workout_count:w.length,device_only_count:w.filter(x=>x.source==="device").length,conflict_count:w.filter(x=>x.source==="cloud_device_conflict").length};
+ return {as_of:a,observation_window_start:day(a,-20),workout_columns:["date","name","type","status","reason","work_sets","minutes","session_pain","next_day_pain","source","exercise_excerpts","conflicting_device_observation"],exercise_columns:["name","recorded_set_count","first_set_kg","first_set_reps_or_time","first_set_rir"],garmin_columns:["date","sport","minutes","average_hr","training_load"],today_workouts:today.slice(0,6).map(x=>compact(x,true)),today_workouts_omitted:Math.max(0,today.length-6),today_garmin:todayGarmin.slice(0,8),today_garmin_omitted:Math.max(0,todayGarmin.length-8),recent_workouts:recent.map((x,i)=>compact(x,i<2)),recent_garmin:ga.filter(x=>x[0]!==a).slice(0,5),illness_reports:illness,after_illness:lastIll?{since:lastIll,device_or_cloud_training_days:[...new Set(completed.filter(x=>x.date>lastIll).map(x=>x.date))],garmin_activity_days:[...new Set(ga.filter(x=>x[0]>lastIll).map(x=>x[0]))]}:null,pain_columns:["date","workout","session_pain","next_day_pain","source"],recent_explicit_pain:pain,training_window_columns:["start","end","recorded_log_days","recorded_log_sessions","garmin_days","garmin_activities","mean_garmin_minutes"],training_windows:windows,latest_region_observations:complaints(recovery,localRecovery,a),night_columns:["date","hrv_ms","sleep_hours","sleep_score"],latest_nights:nights.slice(0,4),window_columns:["start","end","hrv_mean","hrv_n","sleep_hours_mean","sleep_n","sleep_score_mean","score_n"],recovery_windows:latest?[window(day(latest,-2),latest),window(day(latest,-5),day(latest,-3)),...(lastIll?[window(lastIll,day(lastIll,2))]:[])]:[],latest_measurement_date:latest,cloud_device_workout_count:w.length,device_only_count:w.filter(x=>x.source==="device").length,conflict_count:w.filter(x=>x.source==="cloud_device_conflict").length};
 }
 export function coachTodayNotice(t,kind){
  if(!["day","morning"].includes(kind)||!t)return "";
@@ -107,4 +107,22 @@ export function compactDecisionMinimum(data,kind){
  for(const g of [data.recent_7_days,data.recent_28_days])if(g?.garmin)g.garmin=pick(g.garmin,["coverage"]);
  if(data.training_accountability){const a=data.training_accountability;data.training_accountability=pick(a,["as_of","load_columns","day_columns","days","windows","recent_deviations","deviations_omitted"]);const i=a.day_columns?.indexOf("observed_load");if(i>=0)for(const row of data.training_accountability.days||[])row[i]=null;data.training_accountability.observed_daily_load_omitted=true}
  if(daily&&data.garmin)data.garmin=pick(data.garmin,["coverage","sports","vo2"]);
+ // Period summaries/months remain intact. Remove duplicate recent detail, not observations.
+ const t=data.decision_timeline;
+ for(const x of t.recent_workouts||[])if(Array.isArray(x[10]))x[10]=[];
+ if(t.recent_workouts?.length>2){t.recent_workouts_omitted=(t.recent_workouts_omitted||0)+t.recent_workouts.length-2;t.recent_workouts=t.recent_workouts.slice(0,2)}
+ if(t.recent_garmin?.length>3){t.recent_garmin_omitted=(t.recent_garmin_omitted||0)+t.recent_garmin.length-3;t.recent_garmin=t.recent_garmin.slice(0,3)}
+ if(data.training_accountability){
+  const a=data.training_accountability,sp=a.day_columns?.indexOf("sports"),ex=a.day_columns?.indexOf("upcoming_exercises");
+  for(const row of a.days||[]){if(sp>=0)row[sp]=null;if(ex>=0)row[ex]=null}
+  a.daily_excerpts_omitted=true;
+ }
+ if(data.garmin&&data.comparison_garmin){
+  delete data.garmin.recent_activities;delete data.comparison_garmin.recent_activities;
+  delete data.garmin.vo2;delete data.comparison_garmin.vo2;
+ }
+ for(const x of [data.recent_7_days,data.recent_28_days])if(x?.strength)x.strength=pick(x.strength,["sessions","training_days","sets","reps","primary_muscle_sets","external_volume_kg"]);
+ if(data.body_journal?.recent_measurements)delete data.body_journal.recent_measurements;
+ if(data.cardio_context?.length)for(const c of data.cardio_context){delete c.previous;delete c.comparable;delete c.last7;delete c.last28}
+
 }

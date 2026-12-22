@@ -22,3 +22,11 @@ assert.equal(protectedData.expert_context.plan_context.today.name,"Upper");
 assert.equal(protectedData.weight_context.recent_measurements[0].kg,80);
 assert.equal(protectedData.training_accountability.recent_deviations[0].reason,"illness");
 console.log("PASS protected decision-context overflow selection");
+
+assert.equal(protectedData.decision_timeline.observation_window_start,"2026-12-02");
+assert.equal(protectedData.decision_timeline.recent_explicit_pain.length,2);
+assert.equal(protectedData.decision_timeline.today_garmin.length,1);
+const year={decision_timeline:JSON.parse(JSON.stringify(t)),months:[{month:"2026-12",sets:15}],strength:{sets:15},comparison_strength:{sets:10},garmin:{coverage:{activity:2},sports:{running:{sessions:2}},vo2:[1,2]},comparison_garmin:{coverage:{activity:1},vo2:[3]},training_accountability:{day_columns:["date","upcoming_exercises","sports","observed_load"],days:[[d,["Press"],[1],[1]]],windows:{last_7_days:[2]}}};
+compactDecisionCore(year,"year");compactDecisionMinimum(year,"year");
+assert.equal(year.months[0].sets,15);assert.equal(year.comparison_strength.sets,10);assert.equal(year.garmin.sports.running.sessions,2);assert.equal(year.decision_timeline.today_workouts[0][7],0);
+console.log("PASS long-period totals and current evidence preserved");
