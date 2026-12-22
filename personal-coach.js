@@ -78,11 +78,11 @@ function pcOpen(){
  async function send(){
   const question=draft.trim();if(!question||question.length>1200||!loaded)return;
   if(usage&&usage.used>=usage.limit){message='Maandlimiet bereikt.';paint();return}
-  if(!confirm('Deze vraag telt als één betaalde AI-aanvraag binnen de gedeelde maandlimiet. Je vraag, recente chat, coachgeheugen, beschikbare cloudgegevens, trainingsschema en recente lokaal gemelde trainingsafwijkingen (zoals ziekte) worden als beperkte context naar OpenAI gestuurd. Doorgaan?'))return;
+  if(!confirm('Deze vraag telt als één betaalde AI-aanvraag binnen de gedeelde maandlimiet. Je vraag, recente chat, coachgeheugen, beschikbare cloudgegevens, trainingsschema en recente lokale trainingen, klachtobservaties en trainingsafwijkingen (zoals ziekte) worden als beperkte context naar OpenAI gestuurd. Doorgaan?'))return;
   // No automatic Garmin refresh here: allow an explicit informed choice without extra upstream token requests.
   if(!bfGarminImportFresh()&&!confirm('Garmin-import is mogelijk verouderd. Toch antwoorden met de laatst beschikbare gegevens?'))return;
   const requestId=crypto.randomUUID();
-  await run(async()=>{const request={question,request_id:requestId,consent:true,plan:acRequestPlan(),training_outcomes:acLocalOutcomes()};if(JSON.stringify(request).length>14500)delete request.plan;await call('chat',request);draft='';await load();message='Antwoord opgeslagen.'});
+  await run(async()=>{const request=acFitRequest({question,request_id:requestId,consent:true,plan:acRequestPlan(),training_outcomes:acLocalOutcomes(),recent_workouts:acRecentWorkouts(),recent_complaints:acRecentComplaints()});await call('chat',request);draft='';await load();message='Antwoord opgeslagen.'});
  }
  function paint(){
   if(!alive())return;body.replaceChildren();
