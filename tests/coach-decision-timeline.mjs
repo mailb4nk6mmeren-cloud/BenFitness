@@ -1,0 +1,13 @@
+import assert from "node:assert/strict";
+import {coachDecisionTimeline,coachTodayNotice} from "../server/coach-decision-timeline.mjs";
+const d="2026-12-22",work=(date,name,pain,status="completed",reason=null)=>({key:date+"|1",date,name,type:"strength",status,reason,sets:status==="skipped"?0:10,minutes:null,pain,next_pain:null,exercise_excerpts:[["Press",3,30,10,2]]});
+const local=[work("2026-12-13","Skipped",null,"skipped","illness"),work("2026-12-18","Upper",0),work("2026-12-22","Upper today",0)];
+const garmin=[{record_date:d,record_type:"activity",external_id:"test",payload:{activityType:{typeKey:"strength_training"},duration:3600,averageHR:120}},...[[13,35,61],[14,24,29],[15,30,62],[19,68,93],[20,43,52],[21,78,92]].flatMap(([n,h,s])=>[{record_date:"2026-12-"+n,record_type:"hrv",payload:{lastNightAvg:h}},{record_date:"2026-12-"+n,record_type:"sleep",payload:{sleepScores:{overall:{value:s}}}}])];
+const t=coachDecisionTimeline([],garmin,local,[],[],d);
+assert.equal(t.today_workouts.length,1);assert.equal(t.today_workouts[0][7],0);assert.equal(t.today_garmin.length,1);assert.equal(t.illness_reports[0][0],"2026-12-13");assert.deepEqual(t.after_illness.device_or_cloud_training_days,["2026-12-22","2026-12-18"]);assert.equal(t.recent_explicit_pain.length,2);assert.equal(t.latest_measurement_date,"2026-12-21");assert.equal(t.recovery_windows[0][2],63);assert.equal(t.recovery_windows[0][3],3);assert.equal(t.recovery_windows[2][2],29.7);assert.match(coachTodayNotice(t,"day"),/Upper today/);
+const cloud=[{record_date:d,workout_key:local[2].key,payload:{finished:true,type:"strength",name:"Upper today",pain:"4",ex:[{rows:Array.from({length:10},()=>[30,10,2])}]}}];
+const c=coachDecisionTimeline(cloud,garmin,local,[],[],d,e=>e.rows);assert.equal(c.today_workouts.length,1);assert.equal(c.conflict_count,1);assert.equal(c.today_workouts[0][11].pain,0);assert.equal(c.recent_explicit_pain.length,1);
+const unknown=coachDecisionTimeline([],[],[work(d,"Unknown","")],[],[],d);assert.equal(unknown.recent_explicit_pain.length,0);assert.equal(unknown.latest_measurement_date,null);
+const reg=(id,date,rest,movement)=>({event_id:id,record_date:date,event_type:"complaint",payload:{region:"Schouder",side:"rechts",rest_pain:rest,movement_pain:movement}});
+const r=coachDecisionTimeline([],[],[],[reg("a","2026-12-12",2,4)],[reg("b",d,0,0)],d);assert.equal(r.latest_region_observations[0].movement,0);assert.equal(r.latest_region_observations[0].date,d);
+console.log("PASS dated decision timeline, today activity, illness history, trends, explicit zero, conflict and region observations");

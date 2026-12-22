@@ -1,0 +1,71 @@
+/* Compact, dated decision context. Device summaries are self-reported, not cloud writes. */
+const arr=v=>Array.isArray(v)?v:[];
+const num=(v,min=0,max=1e6)=>v!==null&&v!==undefined&&typeof v!=="boolean"&&String(v).trim()!==""&&Number.isFinite(Number(v))&&Number(v)>=min&&Number(v)<=max?Number(v):null;
+const txt=(v,n)=>typeof v==="string"?v.trim().slice(0,n):"";
+const dateOK=d=>typeof d==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(Date.parse(d)).toISOString().slice(0,10)===d;
+const day=(d,n)=>new Date(Date.parse(d+"T12:00:00Z")+n*86400000).toISOString().slice(0,10);
+const within=(d,a,n=21)=>dateOK(d)&&d>=day(a,1-n)&&d<=a;
+const reasons=new Set(["illness","pain","fatigue","recovery","time","schedule","motivation","equipment","other"]);
+const round=n=>Math.round(n*10)/10;
+const mean=a=>a.length?round(a.reduce((s,x)=>s+x,0)/a.length):null;
+function cleanWorkout(v,a){
+ if(!v||!within(v.date,a)||typeof v.key!=="string"||!/^\d{4}-\d{2}-\d{2}\|[0-6]$/.test(v.key)||v.key.slice(0,10)!==v.date||!["strength","cardio","rest"].includes(v.type)||!["completed","partial","skipped","in_progress"].includes(v.status))return null;
+ const n=num(v.sets,0,1000),minutes=num(v.minutes,0,1440);
+ if(v.status==="skipped"&&(n>0||minutes>0))return null;
+ if(v.status==="in_progress"&&!(n>0||minutes>0))return null;
+ return {key:v.key,date:v.date,name:txt(v.name,60)||v.type,type:v.type,status:v.status,reason:reasons.has(v.reason)?v.reason:null,sets:n,minutes,pain:num(v.pain,0,10),next_pain:num(v.next_pain,0,10),note:txt(v.note,100),exercise_excerpts:arr(v.exercise_excerpts).slice(0,4).flatMap(e=>{if(!Array.isArray(e))return [];const name=txt(e[0],60),kg=num(e[2],0,1000),reps=num(e[3],1,1000);return name?[[name,num(e[1],0,1000),kg,reps,num(e[4],0,10)]]:[]})};
+}
+function cloudWorkout(r,rowsOf,a){
+ const p=r?.payload;if(!p||p.finished!==true)return null;
+ const e=arr(p.ex),status=["partial","skipped"].includes(p.completion?.status)?p.completion.status:"completed";
+ const sets=p.type==="strength"?e.reduce((n,x)=>n+rowsOf(x).length,0):null;
+ return cleanWorkout({key:r.workout_key,date:r.record_date,name:p.name,type:p.type,status,reason:p.completion?.reason,sets:status==="skipped"?0:sets,minutes:status==="skipped"?0:num(p.duration,0,1440),pain:p.pain,next_pain:p.nextPain,note:p.note,exercise_excerpts:e.flatMap(x=>{const rows=rowsOf(x);if(!rows.length)return [];const t=rows[0];return [[x.name,rows.length,t[0],t[1],t[2]]]})},a);
+}
+function workoutRows(cloud,local,a,rowsOf){
+ const m=new Map();
+ for(const r of arr(cloud)){const v=cloudWorkout(r,rowsOf,a);if(v)m.set(v.key,{...v,source:"cloud"})}
+ for(const raw of arr(local).slice(0,20)){const v=cleanWorkout(raw,a);if(!v)continue;const old=m.get(v.key);
+  if(!old){m.set(v.key,{...v,source:"device"});continue}
+  // Local and cloud observations may differ; do not silently count both or overwrite the cloud.
+  const disagreement=old.status!==v.status||old.type!==v.type||old.sets!==v.sets||(old.pain!==null&&v.pain!==null&&old.pain!==v.pain)||(old.next_pain!==null&&v.next_pain!==null&&old.next_pain!==v.next_pain)||(old.reason&&v.reason&&old.reason!==v.reason);
+  if(disagreement){m.set(v.key,{...old,source:"cloud_device_conflict",device_observation:{status:v.status,type:v.type,sets:v.sets,reason:v.reason,pain:v.pain,next_pain:v.next_pain,note:v.note}})}
+  else m.set(v.key,{...old,source:"cloud_device",pain:v.pain??old.pain,next_pain:v.next_pain??old.next_pain,note:v.note||old.note,reason:v.reason||old.reason,exercise_excerpts:old.exercise_excerpts.length?old.exercise_excerpts:v.exercise_excerpts});
+ }
+ return [...m.values()].sort((x,y)=>y.date.localeCompare(x.date)||x.key.localeCompare(y.key));
+}
+function complaints(cloud,local,a){
+ const m=new Map();for(const r of [...arr(cloud),...arr(local).slice(0,20)]){
+  if(!r||!within(r.record_date,a)||r.event_type!=="complaint"||typeof r.event_id!=="string"||r.event_id.length>64)continue;
+  const p=r.payload||{},region=txt(p.region,40).toLowerCase(),side=txt(p.side,12);if(!region)continue;
+  const v={date:r.record_date,region,side,rest:num(p.rest_pain,0,10),movement:num(p.movement_pain,0,10),note:txt(p.note,80)};
+  // Same event ID only once; conflicting data kept explicitly unknown rather than asserting recovery.
+  const prev=m.get(r.event_id);if(prev&&JSON.stringify(prev)!==JSON.stringify(v)){m.set(r.event_id,{...prev,rest:null,movement:null,conflict:true})}else m.set(r.event_id,v);
+ }
+ const by=new Map();for(const v of [...m.values()].sort((a,b)=>a.date.localeCompare(b.date))){const k=v.region+"|"+v.side,old=by.get(k);if(old&&old.date===v.date&&(old.rest!==v.rest||old.movement!==v.movement)){by.set(k,{...v,rest:null,movement:null,conflict:true})}else by.set(k,v)}
+ return [...by.values()].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,4);
+}
+export function coachDecisionTimeline(cloud,g,local,recovery,localRecovery,a,rowsOf=()=>[]){
+ const w=workoutRows(cloud,local,a,rowsOf);
+ const unique=new Map();for(const r of arr(g)){if(r.record_type!=="activity"||!within(r.record_date,a)||!r.payload)continue;const p=r.payload,id=String(r.external_id??p.activityId??"");if(!id||unique.has(id))continue;unique.set(id,[r.record_date,txt(p.activityType?.typeKey,40)||"unknown",num(p.duration,0,86400)===null?null:round(Number(p.duration)/60),num(p.averageHR,0,250),num(p.activityTrainingLoad,0,10000)])}
+ const ga=[...unique.values()].sort((x,y)=>y[0].localeCompare(x[0]));
+ const metrics=new Map();for(const r of arr(g)){if(!within(r.record_date,a)||!["hrv","sleep"].includes(r.record_type))continue;const v=metrics.get(r.record_date)||[r.record_date,null,null,null],p=r.payload||{};
+  if(r.record_type==="hrv")v[1]=num(p.lastNightAvg,1,300);
+  if(r.record_type==="sleep"){const sec=num(p.sleepTimeSeconds,0,86400);v[2]=sec===null?null:round(sec/3600);v[3]=num(p.sleepScores?.overall?.value??p.sleepScore,0,100)}
+  metrics.set(r.record_date,v);
+ }
+ const nights=[...metrics.values()].sort((x,y)=>y[0].localeCompare(x[0])),latest=nights[0]?.[0]??null;
+ const window=(start,end)=>{const a=nights.filter(x=>x[0]>=start&&x[0]<=end);return [start,end,...[1,2,3].flatMap(i=>{const v=a.map(x=>x[i]).filter(x=>x!==null);return [mean(v),v.length]})]};
+ const illness=w.filter(x=>x.reason==="illness"||x.device_observation?.reason==="illness").map(x=>[x.date,x.status,x.source]).slice(0,3),lastIll=illness[0]?.[0]??null;
+ const completed=w.filter(x=>x.type!=="rest"&&["completed","partial"].includes(x.status)&&x.source!=="cloud_device_conflict"&&(x.type!=="strength"||x.sets>0));
+ const pain=w.filter(x=>x.source!=="cloud_device_conflict"&&(x.pain!==null||x.next_pain!==null)).slice(0,6).map(x=>[x.date,x.name,x.pain,x.next_pain,x.source]);
+ const today=w.filter(x=>x.date===a&&x.type!=="rest"),todayGarmin=ga.filter(x=>x[0]===a);
+ const recent=w.filter(x=>x.date!==a).slice(0,6);
+ const compact=(x,detail)=>[x.date,x.name,x.type,x.status,x.reason,x.sets,x.minutes,x.pain,x.next_pain,x.source,detail?x.exercise_excerpts:[],x.device_observation??null];
+ return {as_of:a,workout_columns:["date","name","type","status","reason","work_sets","minutes","session_pain","next_day_pain","source","exercise_excerpts","conflicting_device_observation"],exercise_columns:["name","recorded_set_count","first_set_kg","first_set_reps_or_time","first_set_rir"],garmin_columns:["date","sport","minutes","average_hr","training_load"],today_workouts:today.slice(0,6).map(x=>compact(x,true)),today_workouts_omitted:Math.max(0,today.length-6),today_garmin:todayGarmin.slice(0,8),today_garmin_omitted:Math.max(0,todayGarmin.length-8),recent_workouts:recent.map((x,i)=>compact(x,i<2)),recent_garmin:ga.filter(x=>x[0]!==a).slice(0,5),illness_reports:illness,after_illness:lastIll?{since:lastIll,device_or_cloud_training_days:[...new Set(completed.filter(x=>x.date>lastIll).map(x=>x.date))],garmin_activity_days:[...new Set(ga.filter(x=>x[0]>lastIll).map(x=>x[0]))]}:null,pain_columns:["date","workout","session_pain","next_day_pain","source"],recent_explicit_pain:pain,latest_region_observations:complaints(recovery,localRecovery,a),night_columns:["date","hrv_ms","sleep_hours","sleep_score"],latest_nights:nights.slice(0,4),window_columns:["start","end","hrv_mean","hrv_n","sleep_hours_mean","sleep_n","sleep_score_mean","score_n"],recovery_windows:latest?[window(day(latest,-2),latest),window(day(latest,-5),day(latest,-3)),...(lastIll?[window(lastIll,day(lastIll,2))]:[])]:[],latest_measurement_date:latest,cloud_device_workout_count:w.length,device_only_count:w.filter(x=>x.source==="device").length,conflict_count:w.filter(x=>x.source==="cloud_device_conflict").length};
+}
+export function coachTodayNotice(t,kind){
+ if(!["day","morning"].includes(kind)||!t)return "";
+ const names=[...new Set(t.today_workouts.filter(x=>x[3]!=="skipped").map(x=>x[1]))],sports=[...new Set(t.today_garmin.map(x=>x[1]))];
+ if(!names.length&&!sports.length)return "";
+ return "Vandaag geregistreerd: "+[names.length?"trainingslog: "+names.join(", "):"",sports.length?"Garmin: "+sports.join(", "):""].filter(Boolean).join("; ")+". De bronnen kunnen dezelfde training beschrijven.\n\n";
+}
