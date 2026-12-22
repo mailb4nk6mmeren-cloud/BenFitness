@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {coachDecisionTimeline,coachTodayNotice} from "../server/coach-decision-timeline.mjs";
+import {coachDecisionTimeline,coachTodayNotice,compactDecisionCore,compactDecisionMinimum} from "../server/coach-decision-timeline.mjs";
 const d="2026-12-22",work=(date,name,pain,status="completed",reason=null)=>({key:date+"|1",date,name,type:"strength",status,reason,sets:status==="skipped"?0:10,minutes:null,pain,next_pain:null,exercise_excerpts:[["Press",3,30,10,2]]});
 const local=[work("2026-12-13","Skipped",null,"skipped","illness"),work("2026-12-18","Upper",0),work("2026-12-22","Upper today",0)];
 const garmin=[{record_date:d,record_type:"activity",external_id:"test",payload:{activityType:{typeKey:"strength_training"},duration:3600,averageHR:120}},...[[13,35,61],[14,24,29],[15,30,62],[19,68,93],[20,43,52],[21,78,92]].flatMap(([n,h,s])=>[{record_date:"2026-12-"+n,record_type:"hrv",payload:{lastNightAvg:h}},{record_date:"2026-12-"+n,record_type:"sleep",payload:{sleepScores:{overall:{value:s}}}}])];
@@ -11,3 +11,14 @@ const unknown=coachDecisionTimeline([],[],[work(d,"Unknown","")],[],[],d);assert
 const reg=(id,date,rest,movement)=>({event_id:id,record_date:date,event_type:"complaint",payload:{region:"Schouder",side:"rechts",rest_pain:rest,movement_pain:movement}});
 const r=coachDecisionTimeline([],[],[],[reg("a","2026-12-12",2,4)],[reg("b",d,0,0)],d);assert.equal(r.latest_region_observations[0].movement,0);assert.equal(r.latest_region_observations[0].date,d);
 console.log("PASS dated decision timeline, today activity, illness history, trends, explicit zero, conflict and region observations");
+
+const protectedData={decision_timeline:JSON.parse(JSON.stringify(t)),current_goal:{focus:"test"},garmin_freshness:{status:"recent"},training_accountability:{day_columns:["date","observed_load","sports"],days:[[d,[1],[]]],recent_deviations:[{reason:"illness"}]},health_context:{sleep_hours:{today:{value:8}}},unified_training:{recent_sessions:[1,2]},expert_context:{plan_context:{today:{name:"Upper"}}},performance_evidence:{version:1},weight_context:{recent_measurements:[{kg:80}]},body_journal:{windows:[1]}};
+compactDecisionCore(protectedData,"day");compactDecisionMinimum(protectedData,"day");
+assert.equal(protectedData.decision_timeline.today_workouts[0][7],0);
+assert.equal(protectedData.decision_timeline.illness_reports[0][0],"2026-12-13");
+assert.equal(protectedData.decision_timeline.latest_measurement_date,"2026-12-21");
+assert.equal(protectedData.health_context.sleep_hours.today.value,8);
+assert.equal(protectedData.expert_context.plan_context.today.name,"Upper");
+assert.equal(protectedData.weight_context.recent_measurements[0].kg,80);
+assert.equal(protectedData.training_accountability.recent_deviations[0].reason,"illness");
+console.log("PASS protected decision-context overflow selection");
