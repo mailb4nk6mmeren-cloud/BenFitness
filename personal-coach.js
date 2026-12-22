@@ -82,7 +82,7 @@ function pcOpen(){
   // No automatic Garmin refresh here: allow an explicit informed choice without extra upstream token requests.
   if(!bfGarminImportFresh()&&!confirm('Garmin-import is mogelijk verouderd. Toch antwoorden met de laatst beschikbare gegevens?'))return;
   const requestId=crypto.randomUUID();
-  await run(async()=>{const request=acFitRequest({question,request_id:requestId,consent:true,plan:acRequestPlan(),training_outcomes:acLocalOutcomes(),recent_workouts:acRecentWorkouts(),recent_complaints:acRecentComplaints()});await call('chat',request);draft='';await load();message='Antwoord opgeslagen.'});
+  await run(async()=>{const pre=await csPreflight(bfGeneration);if(pre.cancelled||!alive())return;if(!pre.ok&&!confirm(pre.reason+' Toch een betaalde vraag stellen met de beschikbare gegevens?')){message='Geannuleerd; geen betaalde aanvraag.';return}const request=acFitRequest({question,request_id:requestId,consent:true,plan:acRequestPlan(),training_outcomes:acLocalOutcomes(),recent_workouts:acRecentWorkouts(),recent_complaints:acRecentComplaints()});await call('chat',request);draft='';await load();message='Antwoord opgeslagen.'});
  }
  function paint(){
   if(!alive())return;body.replaceChildren();

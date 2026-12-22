@@ -30,7 +30,7 @@ function boModal(type,initial=null){
   const check=el('input');check.type='checkbox';check.checked=p.complete===true;check.style.width='auto';check.onchange=()=>p.complete=check.checked;const l=el('label',undefined,'tx-confirm-row');l.append(check,el('span','Volledig dagtotaal (beide waarden)'));sheet.append(l,el('small','Een aanvulling vervangt het dagtotaal in de analyse; eerdere versies blijven bewaard. Onvolledige dagen tellen niet mee in gemiddelden.'));
  }
  if(type==='phase'){p.phase=p.phase||'maintenance';sheet.append(rcLabel('Voedingsfase',sel(boPhases,p.phase,x=>p.phase=x)),field('kcal_target','Eigen caloriedoel (optioneel)','kcal per dag'),field('protein_target','Eigen eiwitdoel (optioneel)','g per dag'),el('small','Je kiest zelf doelen; de app schrijft geen caloriebeperking of overschot voor.'))}
- const note=area(p.note||'',x=>p.note=x);note.maxLength=250;sheet.append(rcLabel('Notitie',note),error,btn('Lokaal opslaan',()=>{try{if(scope!==rcScope())throw Error('Account gewijzigd.');const rows=boRead(scope);if(rows.length>=3000)throw Error('Registratielimiet bereikt. Exporteer eerst.');const entry=boClean({event_id:crypto.randomUUID(),record_date:v.date,event_type:type,recorded_at:new Date().toISOString(),payload:p,cloud:false});boWrite(scope,[...rows,entry]);boStatus('Lokaal opgeslagen.');close();boRender()}catch(e){error.textContent=e.message||'Opslaan mislukt.'}},'primary full'));
+ const note=area(p.note||'',x=>p.note=x);note.maxLength=250;sheet.append(rcLabel('Notitie',note),error,btn('Lokaal opslaan',()=>{try{if(scope!==rcScope())throw Error('Account gewijzigd.');const rows=boRead(scope);if(rows.length>=3000)throw Error('Registratielimiet bereikt. Exporteer eerst.');const entry=boClean({event_id:crypto.randomUUID(),record_date:v.date,event_type:type,recorded_at:new Date().toISOString(),payload:p,cloud:false});boWrite(scope,[...rows,entry]);if(typeof csSchedule==='function')csSchedule();boStatus('Lokaal opgeslagen.');close();boRender()}catch(e){error.textContent=e.message||'Opslaan mislukt.'}},'primary full'));
 }
 function boWeightRows(rows,garmin,today=localDate()){
  const m=new Map();for(const r of boDaily(rows,'weight'))if(r.record_date<=today){const v=boNum(r.payload.weight_kg,20,350);if(v!==null)m.set(r.record_date,{date:r.record_date,value:v,source:'Handmatig'})}
@@ -84,19 +84,21 @@ async function boFetch(scope,gen){
  for(let off=0;off<3000;off+=250){const q=new URLSearchParams({select:'event_id,record_date,event_type,recorded_at,payload',user_id:'eq.'+bcOwner,order:'record_date.desc,recorded_at.desc,event_id.desc',limit:'250',offset:String(off)});const res=await fetch(bfURL+'/rest/v1/benfitness_body_events?'+q,{headers:bfHeaders(bfToken),cache:'no-store',signal:AbortSignal.timeout(20000)});if(!res.ok)throw Error('Voedings- en gewichtsgegevens ophalen mislukt (HTTP '+res.status+').');if(scope!==rcScope()||gen!==bfGeneration)throw Error('Sessie gewijzigd.');const part=await res.json();if(!Array.isArray(part))throw Error('Onverwacht cloudantwoord.');rows.push(...part.map(r=>boClean({...r,cloud:true})));if(part.length<250)return rows}
  throw Error('Meer dan 3000 cloudregistraties; geen lokale wijzigingen.');
 }
-async function boSync(upload){
- if(boBusy||!bfToken||!bcOwner)return;
+async function boSync(upload,central=false){
+ if(boBusy||!bfToken||!bcOwner)return false;
  const scope=rcScope(),gen=bfGeneration;
- if(upload&&!confirm('Synchroniseer alle nog lokale voedings-, gewichts- en faseregistraties van dit account met je privé-cloud? Deze persoonlijke gegevens kunnen daarna worden gebruikt in je bestaande automatische en handmatige AI-analyses. Er wordt nu geen betaalde analyse gestart.'))return;
+ if(upload&&central&&!csEnabled())return false;
+ if(upload&&!central&&!confirm('Synchroniseer alle nog lokale voedings-, gewichts- en faseregistraties van dit account met je privé-cloud? Deze persoonlijke gegevens kunnen daarna worden gebruikt in je bestaande automatische en handmatige AI-analyses. Er wordt nu geen betaalde analyse gestart.'))return;
  boBusy=true;boStatus('Voedings- en gewichtsgegevens laden…');boRender();
  try{
   if(!await bcToken()||scope!==rcScope()||gen!==bfGeneration)throw Error('Sessie verlopen.');
   let remote=await boFetch(scope,gen),map=new Map(remote.map(r=>[r.event_id,r]));
   const pending=boRead(scope).filter(r=>!r.cloud).map(boClean);
   if(upload){
+   csEventMerge(remote,pending,boClean);
    const send=pending.filter(r=>!map.has(r.event_id));
    for(let i=0;i<send.length;i+=50){
-    if(scope!==rcScope()||gen!==bfGeneration)throw Error('Sessie gewijzigd.');
+    if(scope!==rcScope()||gen!==bfGeneration||(central&&!csEnabled()))throw Error('Sessie of toestemming gewijzigd.');
     const body=send.slice(i,i+50).map(({cloud,...r})=>({...r,user_id:bcOwner}));
     const res=await fetch(bfURL+'/rest/v1/benfitness_body_events?on_conflict=user_id,event_id',{method:'POST',headers:{...bfHeaders(bfToken),Prefer:'resolution=ignore-duplicates,return=minimal'},body:JSON.stringify(body),signal:AbortSignal.timeout(20000)});
     if(!res.ok)throw Error('Upload mislukt (HTTP '+res.status+'). Lokale registraties blijven behouden.');
@@ -104,8 +106,8 @@ async function boSync(upload){
    remote=await boFetch(scope,gen);map=new Map(remote.map(r=>[r.event_id,r]));
   }
   if(scope!==rcScope()||gen!==bfGeneration)throw Error('Sessie gewijzigd.');
-  const current=boRead(scope).filter(r=>!r.cloud&&!map.has(r.event_id));boWrite(scope,[...remote,...current]);boStatus('Voedings- en gewichtshistorie geladen · '+remote.length+' cloudregistraties · '+current.length+' alleen lokaal.');
- }catch(e){if(scope===rcScope()&&gen===bfGeneration)boStatus(e.message||'Synchronisatie mislukt.')}
+  const merged=csEventMerge(remote,boRead(scope),boClean);const current=merged.filter(r=>!r.cloud);boWrite(scope,merged);boStatus('Voedings- en gewichtshistorie geladen · '+remote.length+' cloudregistraties · '+current.length+' alleen lokaal.');return true;
+ }catch(e){if(scope===rcScope()&&gen===bfGeneration)boStatus(e.message||'Synchronisatie mislukt.');return false}
  finally{boBusy=false;boRender()}
 }
 async function boRemove(entry){

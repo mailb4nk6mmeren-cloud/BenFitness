@@ -10,11 +10,11 @@ async function bfInitialize(gen=bfGeneration,manual=false,failedOnly=false){
  const owner=bcOwner,run={gen,owner,promise:null};bfInitRun=run;bfInitAt=Date.now();
  const jobs={
   garmin:async()=>{await bfRead(bfToken,gen);return bfInitCurrent(gen,owner)},
-  workouts:async()=>{if(bcRunning)return false;return await bcSync(manual,false,!bcSettings().enabled)},
+  workouts:async()=>{if(csEnabled())return (await csRun()).workouts?.ok===true;if(bcRunning)return false;return await bcSync(manual,false,!bcSettings().enabled)},
   goals:()=>bgLoad(),
-  coach:()=>acLoad(false),plan:()=>psSync()
+  coach:()=>acLoad(false),plan:async()=>csEnabled()?(await csRun()).plan?.ok===true:psSync()
  };
- const errors={garmin:()=>bfMessage,workouts:()=>bcStatus,goals:()=>bgError,coach:()=>[acError,acSettingsError].filter(Boolean).join(' · '),plan:()=>psError};
+ const errors={garmin:()=>bfMessage,workouts:()=>csEnabled()?csState.workouts?.detail:bcStatus,goals:()=>bgError,coach:()=>[acError,acSettingsError].filter(Boolean).join(' · '),plan:()=>csEnabled()?csState.plan?.detail:psError};
  const selected=bfInitSources.filter(([k])=>!failedOnly||bfInitState[k]?.status!=='ok');
  for(let [k] of selected)bfInitState[k]={status:'loading',at:bfInitState[k]?.at||null};
  run.promise=(async()=>{
