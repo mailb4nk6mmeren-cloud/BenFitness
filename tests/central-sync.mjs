@@ -1,0 +1,15 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+const code=fs.readFileSync(new URL("../central-sync.js",import.meta.url),"utf8");
+const extract=(name,next)=>code.slice(code.indexOf("function "+name+"("),code.indexOf("function "+next+"("));
+const merge=new Function(extract("csEventMerge","csPending")+"\nreturn csEventMerge")();
+const r=(id,pain,cloud)=>({event_id:id,record_date:"2026-12-22",payload:{pain},cloud});
+const clean=x=>({...x}),canonical=x=>JSON.stringify(x);
+assert.deepEqual(merge([r("a",0,true)],[r("a",0,false),r("b",2,false)],clean,canonical),[r("a",0,true),r("b",2,false)]);
+assert.throws(()=>merge([r("a",1,true)],[r("a",0,false)],clean,canonical),/wijkt af/);
+assert.deepEqual(merge([], [r("a",0,false)],clean,canonical),[r("a",0,false)]);
+assert.deepEqual(merge([], [r("a",0,true)],clean,canonical),[]);
+const memory=new Map(),localStorage={getItem:k=>memory.get(k)||null,setItem:(k,v)=>memory.set(k,v)};
+const prefs=new Function("localStorage","let bcOwner='a';const csKey='test';"+extract("csPrefs","csCurrent")+"\nreturn {read:csPrefs,write:csWrite,enabled:csEnabled,owner:v=>bcOwner=v}")(localStorage);
+assert.equal(prefs.enabled(),false);assert.equal(prefs.write({enabled:true}),true);assert.equal(prefs.enabled(),true);prefs.owner("b");assert.equal(prefs.enabled(),false);prefs.owner("a");assert.equal(prefs.enabled(),true);
+console.log("PASS account-isolated consent and non-destructive event reconciliation");

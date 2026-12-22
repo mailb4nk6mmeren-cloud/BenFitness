@@ -34,7 +34,7 @@ async function psPush(p,expected,gen,owner){
  if(!['saved','same'].includes(x.status)||!Number.isSafeInteger(x.revision)||x.revision<1)throw Error('Onverwacht sync-antwoord.');
  psRemote={revision:x.revision,payload:p,created_at:new Date().toISOString()};psMark(p,x.revision);return true
 }
-async function psSync(choice=null){
+async function psSync(choice=null,allowInitialSeed=false){
  if(!bfToken||!bcOwner||!storageOK)return false;if(psGeneration!==bfGeneration)psReset();if(psBusy){psPending=true;return false}
  let gen=bfGeneration,owner=bcOwner;psBusy=true;psError='';psRender();
  try{
@@ -47,7 +47,8 @@ async function psSync(choice=null){
    if(choice==='cloud'){if(!remote)throw Error('Geen cloudversie beschikbaar.');psApply(remote.payload,remote.revision);return true}
    return await psPush(local,remote?.revision??0,gen,owner)
   }
-  if(decision==='same'){if(prefs.enabled)psMark(local,remote.revision);return true}
+  if(decision==='same'){if(prefs.enabled||allowInitialSeed)psMark(local,remote.revision);return true}
+  if(decision==='seed'&&allowInitialSeed&&!prefs.revision&&csEnabled())return await psPush(local,0,gen,owner);
   if(decision==='pull'){
    if(['train','edit','library','data'].includes(tab)){psError='Nieuw schema beschikbaar. Open Profiel om veilig te vernieuwen.';return false}
    psApply(remote.payload,remote.revision);return true

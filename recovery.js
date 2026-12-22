@@ -33,26 +33,28 @@ function rcModal(type,initial=null){
   for(const [k,name] of [['rest_pain','Pijn in rust (0–10)'],['movement_pain','Pijn bij beweging (0–10)']])sheet.append(rcLabel(name,sel([['','Niet ingevuld'],...Array.from({length:11},(_,i)=>[String(i),String(i)])],p[k]==null?'':String(p[k]),x=>p[k]=x)));
   sheet.append(rcLabel('Provocerende beweging / situatie',inp(p.trigger||'',x=>p.trigger=x,{maxLength:120,placeholder:'Bijv. arm zijwaarts heffen'})),rcLabel('Beperking in functie',inp(p.function||'',x=>p.function=x,{maxLength:120,placeholder:'Bijv. boven schouderhoogte reiken'})));
  }
- const note=area(p.note||'',x=>p.note=x);note.maxLength=400;sheet.append(rcLabel('Notitie (optioneel)',note),el('small','Wordt eerst lokaal opgeslagen. Alleen na expliciete synchronisatie beschikbaar voor de cloudcoach.'),error,btn('Lokaal opslaan',()=>{try{if(scope!==rcScope())throw Error('Account gewijzigd. Open de registratie opnieuw.');const entry=rcClean({event_id:crypto.randomUUID(),record_date:v.date,event_type:type,recorded_at:new Date().toISOString(),payload:p,cloud:false});const rows=rcRead(scope);if(rows.length>=3000)throw Error('Lokale limiet bereikt. Exporteer eerst je herstelhistorie.');rcWrite(scope,[...rows,entry]);rcStatus('Herstelregistratie lokaal opgeslagen.');close();rcRender()}catch(e){error.textContent=e.message||'Opslaan mislukt.'}},'primary full'));
+ const note=area(p.note||'',x=>p.note=x);note.maxLength=400;sheet.append(rcLabel('Notitie (optioneel)',note),el('small','Wordt eerst lokaal opgeslagen. Met geactiveerde Smart Sync volgt automatische privé-upload; anders kun je handmatig synchroniseren.'),error,btn('Lokaal opslaan',()=>{try{if(scope!==rcScope())throw Error('Account gewijzigd. Open de registratie opnieuw.');const entry=rcClean({event_id:crypto.randomUUID(),record_date:v.date,event_type:type,recorded_at:new Date().toISOString(),payload:p,cloud:false});const rows=rcRead(scope);if(rows.length>=3000)throw Error('Lokale limiet bereikt. Exporteer eerst je herstelhistorie.');rcWrite(scope,[...rows,entry]);if(typeof csSchedule==='function')csSchedule();rcStatus('Herstelregistratie lokaal opgeslagen.');close();rcRender()}catch(e){error.textContent=e.message||'Opslaan mislukt.'}},'primary full'));
 }
 async function rcFetch(scope,gen){
  const rows=[];
  for(let off=0;off<3000;off+=250){const q=new URLSearchParams({select:'event_id,record_date,event_type,recorded_at,payload',user_id:'eq.'+bcOwner,order:'record_date.desc,recorded_at.desc,event_id.desc',limit:'250',offset:String(off)});const res=await fetch(bfURL+'/rest/v1/benfitness_recovery_events?'+q,{headers:bfHeaders(bfToken),cache:'no-store',signal:AbortSignal.timeout(20000)});if(!res.ok)throw Error('Herstelgegevens ophalen mislukt (HTTP '+res.status+').');if(scope!==rcScope()||gen!==bfGeneration)throw Error('Sessie gewijzigd.');const part=await res.json();if(!Array.isArray(part))throw Error('Onverwacht cloudantwoord.');rows.push(...part.map(r=>rcClean({...r,cloud:true})));if(part.length<250)return rows}
  throw Error('Meer dan 3000 cloudregistraties; geen lokale wijzigingen.');
 }
-async function rcSync(upload){
- if(rcBusy||!bfToken||!bcOwner)return;
+async function rcSync(upload,central=false){
+ if(rcBusy||!bfToken||!bcOwner)return false;
  const scope=rcScope(),gen=bfGeneration;
- if(upload&&!confirm('Synchroniseer alle nog lokale herstelregistraties van dit account met je privé-cloud? Deze gezondheidsgegevens kunnen daarna worden gebruikt in je bestaande automatische en handmatige AI-analyses. Er wordt nu geen betaalde analyse gestart.'))return;
+ if(upload&&central&&!csEnabled())return false;
+ if(upload&&!central&&!confirm('Synchroniseer alle nog lokale herstelregistraties van dit account met je privé-cloud? Deze gezondheidsgegevens kunnen daarna worden gebruikt in je bestaande automatische en handmatige AI-analyses. Er wordt nu geen betaalde analyse gestart.'))return;
  rcBusy=true;rcStatus('Herstelgegevens laden…');rcRender();
  try{
   if(!await bcToken()||scope!==rcScope()||gen!==bfGeneration)throw Error('Sessie verlopen.');
   let remote=await rcFetch(scope,gen),map=new Map(remote.map(r=>[r.event_id,r]));
   const pending=rcRead(scope).filter(r=>!r.cloud).map(rcClean);
   if(upload){
+   csEventMerge(remote,pending,rcClean);
    const send=pending.filter(r=>!map.has(r.event_id));
    for(let i=0;i<send.length;i+=50){
-    if(scope!==rcScope()||gen!==bfGeneration)throw Error('Sessie gewijzigd.');
+    if(scope!==rcScope()||gen!==bfGeneration||(central&&!csEnabled()))throw Error('Sessie of toestemming gewijzigd.');
     const body=send.slice(i,i+50).map(({cloud,...r})=>({...r,user_id:bcOwner}));
     const res=await fetch(bfURL+'/rest/v1/benfitness_recovery_events?on_conflict=user_id,event_id',{method:'POST',headers:{...bfHeaders(bfToken),Prefer:'resolution=ignore-duplicates,return=minimal'},body:JSON.stringify(body),signal:AbortSignal.timeout(20000)});
     if(!res.ok)throw Error('Herstelupload mislukt (HTTP '+res.status+'). Lokale registraties blijven behouden.');
@@ -60,8 +62,8 @@ async function rcSync(upload){
    remote=await rcFetch(scope,gen);map=new Map(remote.map(r=>[r.event_id,r]));
   }
   if(scope!==rcScope()||gen!==bfGeneration)throw Error('Sessie gewijzigd.');
-  const current=rcRead(scope).filter(r=>!r.cloud&&!map.has(r.event_id));rcWrite(scope,[...remote,...current]);rcStatus('Herstelhistorie geladen · '+remote.length+' cloudregistraties · '+current.length+' alleen lokaal.');
- }catch(e){if(scope===rcScope()&&gen===bfGeneration)rcStatus(e.message||'Synchronisatie mislukt.')}
+  const merged=csEventMerge(remote,rcRead(scope),rcClean);const current=merged.filter(r=>!r.cloud);rcWrite(scope,merged);rcStatus('Herstelhistorie geladen · '+remote.length+' cloudregistraties · '+current.length+' alleen lokaal.');return true;
+ }catch(e){if(scope===rcScope()&&gen===bfGeneration)rcStatus(e.message||'Synchronisatie mislukt.');return false}
  finally{rcBusy=false;rcRender()}
 }
 async function rcRemove(entry){
