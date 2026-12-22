@@ -221,7 +221,7 @@ const server=http.createServer(async(req,res)=>{try{let p=new URL(req.url,'http:
  {
  const ctx=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'}),page=await ctx.newPage(),errors=[];
  page.on('pageerror',e=>errors.push(String(e)));
- let smartFixture=null,refreshCount=0,logoutCount=0,requests=[],reads={},failGarmin=false,freshGarmin=false,importCalls=0,planVersions=[],planWrites=0,recoveryRows=[],recoveryWrites=0,bodyRows=[],bodyWrites=0,chatRows=[],memoryRows=[],chatCalls=0,usageReads=0;
+ let smartFixture=null,refreshCount=0,logoutCount=0,requests=[],reads={},failGarmin=false,freshGarmin=false,importCalls=0,planVersions=[],planWrites=0,workoutRows=[],workoutWrites=0,failWorkoutUpload=false,recoveryRows=[],recoveryWrites=0,bodyRows=[],bodyWrites=0,chatRows=[],memoryRows=[],chatCalls=0,usageReads=0;
  let owner='fixture-owner',token=()=> 'fixture.'+Buffer.from(JSON.stringify({exp:Math.floor(Date.now()/1000)+3600})).toString('base64url')+'.fixture';
  let session=()=>({access_token:token(),refresh_token:'fixture-refresh-'+refreshCount,user:{id:owner,email_confirmed_at:'2026-01-01T00:00:00Z'}});
  await ctx.route('https://**/*',async route=>{
@@ -251,6 +251,17 @@ const server=http.createServer(async(req,res)=>{try{let p=new URL(req.url,'http:
    assert.equal(u.searchParams.get('user_id'),'eq.'+owner);return json(recoveryRows);
   }
   if(p.includes('/rest/v1/benfitness_garmin_records')&&failGarmin)return route.fulfill({status:503,headers:{'Access-Control-Allow-Origin':'*'},body:'Unavailable'});
+  if(p.endsWith('/rest/v1/benfitness_workouts'))return json(workoutRows);
+  if(p.endsWith('/rest/v1/rpc/benfitness_sync_workouts')){
+   if(failWorkoutUpload)return route.fulfill({status:503,headers:{'Access-Control-Allow-Origin':'*'},body:'Unavailable'});
+   const b=route.request().postDataJSON();workoutWrites++;
+   return json(b.p_items.map(v=>{const old=workoutRows.find(x=>x.workout_key===v.key);
+    if(old?.content_hash===v.hash)return {key:v.key,status:'same',hash:v.hash};
+    if(old&&old.content_hash!==v.expected_hash)return {key:v.key,status:'conflict',hash:old.content_hash};
+    workoutRows=workoutRows.filter(x=>x.workout_key!==v.key);workoutRows.push({workout_key:v.key,record_date:v.payload.date,content_hash:v.hash,payload:v.payload,created_at:new Date().toISOString()});
+    return {key:v.key,status:'saved',hash:v.hash}
+   }));
+  }
   if(p.endsWith('/rest/v1/benfitness_plan_versions'))return json(planVersions.slice(-1));
   if(p.endsWith('/rest/v1/rpc/benfitness_save_plan')){let b=route.request().postDataJSON(),last=planVersions.at(-1),rev=last?.revision||0;if(b.p_expected!==rev)return json({status:'conflict',revision:rev});if(last&&JSON.stringify(last.payload)===JSON.stringify(b.p_payload))return json({status:'same',revision:rev});planWrites++;planVersions.push({revision:rev+1,payload:b.p_payload,created_at:new Date().toISOString()});return json({status:'saved',revision:rev+1})}
   if(p.includes('/rest/v1/benfitness_goal_versions'))return json([{id:'fixture-goal',created_at:'2026-12-02T07:00:00Z',profile:{weight:78.2,target_weight:80}}]);
@@ -485,6 +496,36 @@ const server=http.createServer(async(req,res)=>{try{let p=new URL(req.url,'http:
  await page.getByText(/Garmin is kort geleden gesynchroniseerd of een synchronisatie loopt nog/).waitFor();
  assert.equal(importCalls,3);assert.equal(requests.length,3);assert.equal(await page.evaluate(()=>bfLoaded),true);
  console.log('PASS Smart Sync manual import, cooldown message, no AI requests and retained cloud data');
+ // Central sync: explicit opt-in, first upload, four independent sources, retries and no paid calls.
+ await page.evaluate(()=>{
+  const d=localDate(),i=(new Date(d+'T12:00:00').getDay()+6)%7;
+  state.logs[d+'|'+i]={date:d,day:i,name:'Central fixture',type:'strength',finished:true,finishedAt:new Date().toISOString(),pain:0,nextPain:'',note:'',ex:[{id:'bench',name:'Bench',rows:[{kg:'80',reps:'8',rir:'2',done:true}]}]};
+  rcWrite(rcScope(),[...rcRead(),rcClean({event_id:crypto.randomUUID(),record_date:d,recorded_at:new Date().toISOString(),event_type:'complaint',payload:{region:'Schouder',side:'rechts',rest_pain:0,movement_pain:0},cloud:false})]);
+  boWrite(rcScope(),[...boRead(),boClean({event_id:crypto.randomUUID(),record_date:d,recorded_at:new Date().toISOString(),event_type:'weight',payload:{weight_kg:80},cloud:false})]);
+  save();render();
+ });
+ const beforeCentral={workoutWrites,recoveryWrites,bodyWrites,planWrites};
+ await page.evaluate(async()=>{let old=window.confirm;window.confirm=()=>false;try{await csEnable()}finally{window.confirm=old}});
+ assert.equal(await page.evaluate(()=>csEnabled()),false);assert.equal(workoutWrites,beforeCentral.workoutWrites);
+ await page.evaluate(async()=>{let old=window.confirm;window.confirm=()=>true;try{await csEnable()}finally{window.confirm=old}});
+ const central=await page.evaluate(()=>({enabled:csEnabled(),state:csState,workouts:bcCloudCount,unsynced:bcStats?.unsynced,pending:csPending()}));
+ assert.equal(central.enabled,true);assert.ok(Object.values(central.state).every(x=>x.ok),JSON.stringify(central.state));assert.equal(central.unsynced,0);
+ assert.equal(central.pending.recovery,0);assert.equal(central.pending.body,0);
+ assert.equal(workoutWrites,beforeCentral.workoutWrites+1);assert.equal(recoveryWrites,beforeCentral.recoveryWrites+1);assert.equal(bodyWrites,beforeCentral.bodyWrites+1);assert.equal(planWrites,beforeCentral.planWrites);
+ assert.equal(workoutRows.find(x=>x.payload.name==='Central fixture').payload.pain,0);
+ await page.evaluate(()=>csRun());assert.equal(workoutWrites,beforeCentral.workoutWrites+1,'idempotent workout check');
+ assert.equal(recoveryWrites,beforeCentral.recoveryWrites+1);assert.equal(bodyWrites,beforeCentral.bodyWrites+1);
+ failWorkoutUpload=true;
+ await page.evaluate(()=>{const w=Object.values(state.logs).find(x=>x.name==='Central fixture');w.note='new local edit';save()});
+ const failed=await page.evaluate(()=>csRun());assert.equal(failed.workouts.ok,false);assert.equal(failed.recovery.ok,true);assert.equal(failed.body.ok,true);
+ assert.equal(await page.evaluate(()=>Object.values(state.logs).find(x=>x.name==='Central fixture').note),'new local edit');
+ failWorkoutUpload=false;
+ const recovered=await page.evaluate(()=>csRun());assert.equal(recovered.workouts.ok,true);assert.equal(workoutRows.find(x=>x.payload.name==='Central fixture').payload.note,'new local edit');
+ await page.evaluate(async()=>{const old=window.confirm;window.confirm=()=>true;try{await csDisable()}finally{window.confirm=old}});
+ assert.equal(await page.evaluate(()=>csEnabled()),false);assert.equal(await page.evaluate(()=>bcSettings().enabled),false);assert.equal(await page.evaluate(()=>psPrefs().enabled),false);
+ assert.equal(requests.length,3);assert.equal(importCalls,3);
+ console.log('PASS central opt-in, four-source confirmation, explicit zero, idempotency, partial error recovery, retained local edit and disable');
+
  await page.getByRole('button',{name:'Uitloggen',exact:true}).click();
  await page.waitForFunction(()=>!bfToken);
  assert.equal(await page.evaluate(()=>rcRead().length),0,'logged-out scope must not expose account recovery entries');assert.equal(await page.evaluate(()=>boRead().length),0,'logged-out scope must not expose body entries');

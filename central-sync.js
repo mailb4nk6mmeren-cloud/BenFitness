@@ -61,15 +61,15 @@ async function csRun(){
    const ok=await bcSync(false,false,!bcSettings().enabled);
    if(!ok)return csResult(false,'error',bcStatus);
    if(bcConflicts.length)return csResult(false,'conflict',bcConflicts.length+' afwijkende workoutversie(s); lokale gegevens behouden.');
-   if(!bcSettings().enabled)return csResult(false,'local','Automatische workoutupload staat uit.');
+   if(!bcSettings().enabled&&bcStats?.unsynced!==0)return csResult(false,'local','Automatische workoutupload staat uit; '+(bcStats?.unsynced??'onbekend aantal')+' workout(s) niet bevestigd.');
    if(bcStats?.unsynced!==0)return csResult(false,'pending',(bcStats?.unsynced??'Onbekend aantal')+' workout(s) nog niet bevestigd.');
-   return csResult(true,'ok',bcCloudCount+' cloudworkouts · '+(bcStats?.saved||0)+' geüpload.');
+   return csResult(true,'ok',bcCloudCount+' cloudworkouts · '+(bcStats?.saved||0)+' geüpload.'+(bcSettings().enabled?'':' Automatische workoutupload staat uit.'));
   });
   await job('plan',async()=>{
    if(psBusy)return csResult(false,'busy','Een schemacontrole loopt al.');
    const enabled=csEnabled(),ok=await psSync(null,enabled&&csPrefs().allowSeed===true);
    if(!ok)return csResult(false,psKnown&&/Kies|kies|verschillen|nieuwere versie/.test(psError)?'conflict':'error',psError||'Schema niet bevestigd.');
-   if(!psPrefs().enabled)return csResult(false,'local','Schema gelezen, automatische upload niet geactiveerd.');
+   if(!psPrefs().enabled)return csResult(true,'ok','Schema komt overeen; automatische upload staat uit.');
    return csResult(true,'ok','Cloudversie '+(psRemote?.revision??'onbekend')+'.');
   });
   await job('recovery',async()=>{
@@ -127,10 +127,9 @@ async function csPreflight(gen){
  const results=await csRun();if(!csCurrent(gen,owner))return {cancelled:true};
  const bad=Object.entries(results).filter(([,v])=>!v.ok);
  const p=csPending(),reasons=[];
- if(!csEnabled())reasons.push('Centrale automatische upload staat uit.');
  if(bad.length)reasons.push(bad.map(([k,v])=>({workouts:'Trainingen',plan:'Schema',recovery:'Herstel',body:'Voeding/gewicht'})[k]+': '+v.detail).join('; '));
  if(p.guestRecovery||p.guestBody)reasons.push('Er zijn registraties van vóór het inloggen die niet aan dit account gekoppeld zijn.');
- if(!Object.keys(results).length)reasons.push('Lokale synchronisatie kon niet worden gecontroleerd.');
+ if(Object.keys(results).length!==4)reasons.push('Niet alle lokale gegevens konden worden gecontroleerd.');
  return reasons.length?{ok:false,reason:reasons.join(' ').slice(0,800)}:{ok:true}
 }
 function csCard(){
@@ -145,13 +144,13 @@ function csCard(){
  for(const [k,label] of [['workouts','Trainingshistorie'],['plan','Trainingsschema'],['recovery','Klachten & herstel'],['body','Voeding & gewicht']]){
   const r=csState[k],word=({ok:'Bevestigd',loading:'Bezig…',error:'Niet volledig',busy:'Bezig',conflict:'Keuze nodig',pending:'Nog niet geüpload',offline:'Offline',local:'Niet volledig in cloud'})[r?.status]||'Nog niet centraal gecontroleerd';
   const fallback=k==='workouts'?(p.workouts??'Onbekend')+' uploadbare workouts · '+(bcCloudCount??'onbekend')+' in cloud':k==='recovery'?(p.recovery??'Onbekend')+' alleen lokaal':k==='body'?(p.body??'Onbekend')+' alleen lokaal':psRemote?'Cloudversie '+psRemote.revision:'Geen bevestigde cloudversie';
-  addLine(label,word,r?.detail||fallback);
+  addLine(label,csDirty&&r?.status==='ok'?'Opnieuw controleren':word,(r?.detail||fallback)+(r?.at?' · '+new Date(r.at).toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'}):''));
  }
  addLine('Doelen',bfInitState.goals?.status==='ok'?'Cloud geladen':'Nog niet bevestigd','Doelwijzigingen worden opgeslagen via Mijn doelen.');
  if(p.guestRecovery||p.guestBody)c.append(el('p','Registraties van vóór het inloggen ('+(p.guestRecovery||0)+' herstel, '+(p.guestBody||0)+' voeding) blijven apart lokaal. Ze worden niet zonder jouw keuze aan dit account toegevoegd.','empty'));
  if(navigator.onLine===false)c.append(el('p','Offline. Je lokale gegevens blijven behouden.','empty'));
  const primary=btn(busy?'Synchroniseren…':enabled?'Alles synchroniseren':'Cloudsync inschakelen',enabled?csRefresh:csEnable,'primary full');primary.disabled=busy;c.append(primary);
- if(!enabled){const read=btn('Alleen bestaande cloudgegevens controleren',csRefresh,'full');read.disabled=busy;c.append(read)}
+ if(!enabled){const read=btn('Gegevens controleren met huidige instellingen',csRefresh,'full');read.disabled=busy;c.append(read)}
  else{const stop=btn('Automatische upload uitzetten',csDisable,'full');stop.disabled=busy||bcRunning||psBusy||rcBusy||boBusy;c.append(stop)}
  const details=el('details');details.append(el('summary','Afzonderlijke instellingen & conflicten'),bcCloudCard(),psCard());c.append(details);
  c.append(el('small','Automatisch wanneer deze app geopend is, na opslaan en bij herstel van de verbinding. iOS kan de app op de achtergrond stilzetten. Maak een back-up voordat je browsergegevens wist.'));
