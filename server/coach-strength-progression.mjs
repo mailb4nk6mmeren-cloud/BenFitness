@@ -38,7 +38,7 @@ const changes=(a,b)=>sameLoad(a,b)&&equalRir(a,b)?a.rows.map((s,i)=>s[1]-b.rows[
 const direction=(a,b)=>{const d=changes(a,b);return !d?"not_comparable":d.every(v=>v>=0)&&d.some(v=>v>0)?"more_reps":d.every(v=>v<=0)&&d.some(v=>v<0)?"fewer_reps":d.every(v=>v===0)?"stable":"mixed"};
 const knownZero=s=>s.pain===0&&s.nextPain===0;
 const symptoms=s=>s.pain>0||s.nextPain>0;
-const brief=s=>[s.date,s.rows[0][0],s.rows.map(r=>r[1]),s.rows.map(r=>r[2]),s.pain,s.nextPain];
+const brief=s=>[s.date,uniform(s)?s.rows[0][0]:s.rows.map(r=>r[0]),s.rows.map(r=>r[1]),s.rows.map(r=>r[2]),s.pain,s.nextPain];
 export function coachStrengthProgression(workouts,plan,timeline,asOf,modeOf,rowsOf){
  if(!validDate(asOf))return [];
  const targets=matchTargets(plan),hist=new Map(),identities=new Map(),uncertain=new Set(),deviceNames=new Set();
@@ -90,7 +90,7 @@ export function fitStrengthProgression(data,instructions,items,fitBase,fitCompac
  const base=fitBase(data,instructions);if(!base.fit.ok||!items.length||!["day","morning","week","chat"].includes(kind))return base;
  const guard=x=>JSON.stringify([x.decision_timeline?.schedule_advice,x.decision_timeline?.today_workouts?.map(w=>w.slice(0,10)),x.decision_timeline?.today_garmin,x.decision_timeline?.illness_reports,x.decision_timeline?.recent_explicit_pain,x.decision_timeline?.latest_region_observations,x.garmin_freshness,x.current_goal,x.health_context,x.expert_context?.recent_strength_sessions?.at(-1),x.adaptive_patterns?.signals,x.adaptive_memory,x.advice_review,x.knowledge_rules]);
  const initial=guard(base.fit.data);
- const rule="\nStrength_progression: [oefening,laatste,vorige,doel,waarneming,actie]; sessie=[datum,kg,reps[],RIR[],pijn,nextPain], doel=[sets,repMin,repMax,RIRmin,RIRmax]. Pijn sessieniveau; geen PR of bewezen vergelijkbaarheid. Acties voor volgende passende sessie, herstel gaat voor. consider_smallest_increase=kleinste beschikbare stap mits zelfde uitvoering en klachtvrij; geen kg gokken. consider_one_more_rep=zelfde kg, eventueel 1 rep meer. review_fatigue=oorzaak navragen, geen automatische deload. hold_verify=gegevens checken.";
+ const rule="\nStrength_progression: [oefening,laatste,vorige,doel,waarneming,actie]; sessie=[datum,kg of kg per set,reps[],RIR[],pijn,nextPain], doel=[sets,repMin,repMax,RIRmin,RIRmax]. Pijn sessieniveau; geen PR of bewezen vergelijkbaarheid. Acties voor volgende passende sessie, herstel gaat voor. consider_smallest_increase=kleinste beschikbare stap mits zelfde uitvoering en klachtvrij; geen kg gokken. consider_one_more_rep=zelfde kg, eventueel 1 rep meer. review_fatigue=oorzaak navragen, geen automatische deload. hold_verify=gegevens checken.";
  const tuple=s=>[s.name,s.latest,s.prior,s.target,s.observed,s.action];
  for(const n of [3,1]){
   const context={...data,strength_progression:items.slice(0,n).map(tuple)};

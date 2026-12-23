@@ -30,3 +30,6 @@ assert.equal(fitStrengthProgression(base,"base",run(top),fit,null,"day").fit.dat
 assert.equal(fitStrengthProgression(base,"base",run(top),(x,i)=>({fit:{ok:!x.strength_progression,data:x},instructions:i,selected:[]}),null,"day").fit.data.strength_progression,undefined);
 assert.equal(fitStrengthProgression(base,"base",run(top),(x,i)=>fit(x.strength_progression?{...x,health_context:{}}:x,i),null,"day").fit.data.strength_progression,undefined);
 console.log("PASS multi-set progression, matching identity and mode, pain, incomplete data, RIR, recovery and budget guards");
+
+const mixed=run([w(y,[12,12,12],{rows:[{kg:45}]}),top[1]])[0];assert.equal(mixed.action,"hold_verify");assert.equal(JSON.stringify(mixed.latest[1]),"[45,50,50]");
+console.log("PASS mixed loads are represented per set rather than incorrectly attributed to the first set");
