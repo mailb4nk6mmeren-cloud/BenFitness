@@ -28,3 +28,10 @@ assert.equal(fitAdviceReview(base,"base",r,feedback,fit).fit.data.advice_review.
 assert.equal(fitAdviceReview(base,"base",r,feedback,(x,i)=>({fit:{ok:!x.advice_review,data:x},instructions:i,selected:[]})).fit.data.advice_review,undefined);
 assert.equal(fitAdviceReview(base,"base",r,feedback,(x,i)=>fit(x.advice_review?{...x,decision_timeline:{}}:x,i)).fit.data.advice_review,undefined);
 console.log("PASS delivered advice tracking, observation vs adherence, date windows, incomplete data, deduplication, conflict, user feedback and protected context");
+
+const oldDetail={...base,health_context:{hrv_ms:{today:{value:40}}},expert_context:{recent_strength_sessions:[{date:a,exercises:[{sets:[[30,8,2]]}]}],recent_session_timeline:[1,2]},decision_timeline:{...base.decision_timeline,recent_workouts:[[d,"Legs","strength","completed",null,8,null,0,null,"cloud",[["Leg press"]]]]},unified_training:{recent_sessions:[1,2]},training_accountability:{day_columns:["date","upcoming_exercises"],days:[[d,["Press"]]]}};
+const force=(x,i)=>({fit:{ok:!x.advice_review,data:x},instructions:i,selected:[]});
+const compact=(x,i)=>({ok:!x.unified_training.recent_sessions,data:x});
+const fitted=fitAdviceReview(oldDetail,"base",r,feedback,force,compact,"day");
+assert.equal(fitted.fit.data.advice_review.feedback.length,1);assert.deepEqual(fitted.fit.data.expert_context.recent_strength_sessions,oldDetail.expert_context.recent_strength_sessions);assert.deepEqual(fitted.fit.data.health_context,oldDetail.health_context);assert.equal(fitted.fit.data.training_accountability.days[0][1],null);
+console.log("PASS fallback trades historical excerpts for feedback without losing current evidence");
