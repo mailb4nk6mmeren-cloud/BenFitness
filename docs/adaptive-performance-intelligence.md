@@ -1,0 +1,11 @@
+# Adaptive Performance Intelligence — audit and first analytical increment
+
+Baseline: production coach v35. Existing timeline, flexible schedule, performance evidence, personal response comparisons, knowledge rules, cloud/device reconciliation, action feedback, and context packing are reused. Existing memory is text/action feedback, not validated persistent hypotheses. No parallel storage, schema or permissions change.
+
+This increment calculates per-metric 7/28/90-day coverage, compares last 3 calendar days (at least two observed) against preceding 28 (at least 14 observed), reports median and quartiles. Half-IQR beyond quartiles is a conservative descriptive heuristic, not a validated readiness cutoff. Missing and conflicting measurements excluded; zero valid only when metric supports it. Garmin load is grouped by recorded activity date, never combined with manual load; exclude dates with conflicting/missing activity load and within two days of explicitly reported illness. Compare next-date HRV change in non-tied lower/upper observed-load halves, >=12 eligible days, at least 6 each. Not an intervention study; no control for time of day, sleep, illness not logged, device accuracy or other confounders. Weight uses two 14-day medians with >=4 observations each. Region status is recent observation, not diagnosis. No inference of inactivity from missing activity logs.
+
+Context selector tries 3 then 1 signal, falls back to original v35 context if budget or protected current facts fail. Retains selected knowledge rule count. Existing 21k limit and no-paid-preview behavior unchanged. Historical details may be further compacted by existing fitter. Horizon limited by fetched source windows and available records; no 365-day personal conclusion.
+
+Research rationale: individualized standardized HRV baseline (https://doi.org/10.1111/sms.13802), subjective and objective information complementary (https://pubmed.ncbi.nlm.nih.gov/26423706/). These do not validate the implementation thresholds or establish causal claims.
+
+Next increments: durable structured insight lifecycle and action-outcome evaluation; individual progression and concurrent training; source verification and outcome-level tests. No persistent inferred health facts in this increment. No paid generation without separate authorization. Exact reversible patch against v35.

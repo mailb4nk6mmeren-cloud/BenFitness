@@ -1,0 +1,5 @@
+const IMPORT="import {adaptivePatterns,fitAdaptivePatterns} from \"./coach-adaptive-patterns.mjs\";\n";
+const PAIRS=[["const evidence=fitPersonalResponse(data,instructions,kind,responseEvidence,bfEvidenceLibrary,fitCoachContext,fitCoachEvidence,evidenceCoreQuality);","const patterns=adaptivePatterns(g,data.decision_timeline,d);\n const evidence=fitAdaptivePatterns(data,instructions,kind,patterns,(context,rules)=>fitPersonalResponse(context,rules,kind,responseEvidence,bfEvidenceLibrary,fitCoachContext,fitCoachEvidence,evidenceCoreQuality));"],["retained:{schedule_action:","retained:{adaptive_patterns_computed:patterns.references.length,adaptive_signals:fit.data.adaptive_patterns?.signals?.length??0,adaptive_retained:!!fit.data.adaptive_patterns,schedule_action:"]];
+function once(s,a,b){if(s.split(a).length!==2)throw Error("Unexpected adaptive pattern patch marker");return s.replace(a,b)}
+export function patchCoachAdaptive(s){return IMPORT+PAIRS.reduce((v,[a,b])=>once(v,a,b),s)}
+export function reverseCoachAdaptive(s){if(!s.startsWith(IMPORT))throw Error("Unexpected import");return PAIRS.slice().reverse().reduce((v,[a,b])=>once(v,b,a),s.slice(IMPORT.length))}
