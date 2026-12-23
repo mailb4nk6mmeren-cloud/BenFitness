@@ -50,11 +50,11 @@ export function coachFlexibleSchedule(t,plan,a){
  if(candidates.length){
   // Separate sessions, not Garmin + manual sums. Use largest matching session.
   const prev=candidates.slice().sort((x,y)=>Number(y[5])-Number(x[5]))[0];
-  const pain=Math.max(...candidates.flatMap(x=>[x[7],x[8]]).filter(finite),-1);
+  const pain=Math.max(...[prev[7],prev[8]].filter(finite),-1),anyPain=candidates.some(x=>[x[7],x[8]].some(v=>finite(v)&&v>0));
   const same=norm(prev[1])===norm(p.name);
   const common=overlap(target,focusOf(prev));
   // Heuristic prioritisation only: six recorded work sets are not a physiological cutoff.
-  const recovery=same||prev[5]>=6||pain>0;
+  const recovery=same||prev[5]>=6||anyPain;
   return {...base,action:recovery?"recover_today":"consider_overlap",date:prev[0],workout:clip(prev[1]),sets:prev[5],pain:pain<0?null:pain,overlap:common};
  }
  const unknown=arr(t.today_garmin).some(x=>/strength|weight_training/i.test(String(x[1])))||arr(t.recent_garmin).some(x=>x[0]===shift(a,-1)&&/strength|weight_training/i.test(String(x[1]))&& !past.some(y=>safe(y)&&performed(y)));
@@ -64,7 +64,7 @@ export function coachFlexibleSchedule(t,plan,a){
 export function coachScheduleNotice(s,kind){
  if(!s||!["day","morning"].includes(kind))return "";
  if(s.action==="recover_today")return "Je hebt "+s.workout+" op "+s.date.slice(8,10)+"-"+s.date.slice(5,7)+" al uitgevoerd ("+s.sets+" geregistreerde werksets"+(s.pain>0?", pijnscore "+s.pain+"/10":"")+"). Vandaag hoef je die spiergroepen niet opnieuw te trainen omdat het schema dat zegt. Kies liever rust of een passende niet-overlappende activiteit; schuif de planning zo nodig zonder gemiste trainingen op te stapelen.\n\n";
- if(s.action==="already_trained")return "Je hebt de geplande spiergroepen vandaag al belast. Geen tweedezelfde training nodig om het schema af te vinken.\n\n".replace("tweedezelfde","tweede");
+ if(s.action==="already_trained")return "Je hebt de geplande spiergroepen vandaag al belast. Geen tweede training voor diezelfde spiergroepen nodig om het schema af te vinken.\n\n";
  if(s.action==="respect_skip")return "Je hebt vandaag een training als overgeslagen geregistreerd. Respecteer die keuze en herplan zo nodig; haal de sessie niet automatisch in.\n\n";
  return "";
 }
