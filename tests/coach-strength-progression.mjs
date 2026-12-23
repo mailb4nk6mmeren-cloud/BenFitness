@@ -1,0 +1,47 @@
+import assert from "node:assert/strict";
+import {coachStrengthProgression,fitStrengthProgression} from "../server/coach-strength-progression.mjs";
+const d="2026-12-23",y="2026-12-20",z="2026-12-16",q="2026-12-12";
+const plan=[{type:"strength",exercises:[{name:"Bench press",planned_sets:3,rep_target:"8–12",rir_target:"2"}]}];
+const w=(date,reps,opts={})=>({record_date:date,payload:{name:"Push",type:"strength",finished:true,pain:0,nextPain:0,...opts.workout,ex:[{id:"bench",name:"Bench press",mode:"load",...opts.exercise,rows:reps.map((r,i)=>({kg:opts.kg??50,reps:r,rir:opts.rir??2,done:true,excluded:false,...opts.rows?.[i]}))}]}});
+const mode=e=>e.mode,rows=e=>e.rows.filter(s=>s.done&&!s.excluded).map(s=>[s.kg,s.reps,s.rir]);
+const run=(a,p=plan,t={})=>coachStrengthProgression(a,p,t,d,mode,rows);
+const top=[w(y,[12,12,12]),w(z,[12,12,12])];
+assert.equal(run(top)[0].action,"consider_smallest_increase");
+assert.equal(run([w(y,[10,10,10],{rir:3}),w(z,[9,9,9],{rir:3})])[0].action,"consider_one_more_rep");
+assert.equal(run([w(y,[10,10,10]),w(z,[9,9,9])])[0].observed,"more_reps");
+assert.equal(run([w(y,[8,8,8]),w(z,[9,9,9]),w(q,[10,10,10])])[0].action,"review_fatigue");
+assert.equal(run([w(y,[12,12,12],{workout:{pain:3}}),top[1]])[0].action,"review_symptoms");
+assert.equal(run([w(y,[12,12,12],{workout:{nextPain:""}}),top[1]])[0].action,"hold_verify");
+assert.equal(run([w(y,[12,12,12],{kg:55}),top[1]])[0].action,"hold_verify");
+assert.equal(run([w(y,[12,12,12],{rows:[{rir:null}]}),top[1]])[0].action,"hold_verify");
+assert.equal(run([w(y,[12,12,12],{rows:[{excluded:true}]}),top[1]])[0].action,"hold_verify");
+assert.equal(run([w(y,[12,12,12],{workout:{finished:false}}),top[1]]).length,0);
+assert.equal(run([top[0],top[0],top[1]]).length,0);
+assert.equal(run([top[0],w(z,[12,12,12],{exercise:{id:"other"}})]).length,0);
+assert.equal(run([top[0],w(z,[12,12,12],{exercise:{mode:"assist"}})]).length,0);
+assert.equal(run(top,plan,{schedule_advice:{action:"recover_today"}})[0].action,"defer_to_recovery");
+assert.equal(run(top,plan,{today_workouts:[[d,"Other","strength","completed",null,3,null,0,null,"device",[]]]})[0].action,"verify_log");
+assert.equal(run(top,[...plan,{type:"strength",exercises:[{name:"Bench press",planned_sets:4,rep_target:"8–12",rir_target:"2"}]}])[0].action,"hold_verify");
+assert.equal(run(top,[])[0].action,"hold_verify");
+assert.equal(run([w(y,[12,12,12],{rir:0}),w(z,[12,12,12],{rir:0})])[0].action,"hold_load");
+const base={decision_timeline:{schedule_advice:{action:"recover_today"}},health_context:{hrv:42},knowledge_rules:{E01:"test"}};
+const fit=(x,i)=>({fit:{ok:true,data:x},instructions:i,selected:[]});
+assert.equal(fitStrengthProgression(base,"base",run(top),fit,null,"day").fit.data.strength_progression.length,1);
+assert.equal(fitStrengthProgression(base,"base",run(top),(x,i)=>({fit:{ok:!x.strength_progression,data:x},instructions:i,selected:[]}),null,"day").fit.data.strength_progression,undefined);
+assert.equal(fitStrengthProgression(base,"base",run(top),(x,i)=>fit(x.strength_progression?{...x,health_context:{}}:x,i),null,"day").fit.data.strength_progression,undefined);
+console.log("PASS multi-set progression, matching identity and mode, pain, incomplete data, RIR, recovery and budget guards");
+
+const mixed=run([w(y,[12,12,12],{rows:[{kg:45}]}),top[1]])[0];assert.equal(mixed.action,"hold_verify");assert.equal(JSON.stringify(mixed.latest[1]),"[45,50,50]");
+console.log("PASS mixed loads are represented per set rather than incorrectly attributed to the first set");
+
+const oldDetail={...base,context_compaction:{level:2,steps:["old1","old2"],note:"Long duplicate note"},expert_context:{recent_strength_sessions:[{date:y,exercises:[{sets:[[50,12,2]]}]}],recent_session_timeline:[1,2]},decision_timeline:{...base.decision_timeline,recent_workouts:[[y,"Push","strength","completed",null,3,null,0,null,"cloud",[["Bench press"]]]]},unified_training:{recent_sessions:[1,2]}};
+const force=(x,i)=>({fit:{ok:!x.strength_progression,data:x,steps:["old1","old2"],before:25000},instructions:i,selected:[]});
+const compact=(x,i)=>({ok:!x.unified_training.recent_sessions,data:x,steps:[]});
+const fallback=fitStrengthProgression(oldDetail,"base",run(top),force,compact,"day");
+assert.equal(fallback.fit.data.strength_progression.length,1);assert.equal(JSON.stringify(fallback.fit.data.expert_context.recent_strength_sessions),JSON.stringify(oldDetail.expert_context.recent_strength_sessions));assert.equal(JSON.stringify(fallback.fit.data.health_context),JSON.stringify(oldDetail.health_context));assert.equal(fallback.fit.lossless,false);assert.equal(fallback.fit.steps.includes("strength_progression_context"),true);
+assert.equal(fitStrengthProgression(oldDetail,"base",run(top),force,(x,i)=>({ok:true,data:{...x,health_context:{}}}),"day").fit.data.strength_progression,undefined);
+console.log("PASS context fallback preserves current evidence and original compaction diagnostics");
+
+assert.equal(run(top,plan,{hybrid_advice:{action:"consider_separation"}})[0].action,"defer_to_recovery");
+assert.equal(run(top,plan,{hybrid_advice:{action:"verify_intensity"}})[0].action,"defer_to_recovery");
+console.log("PASS hybrid intensity caution overrides progression");
