@@ -1,0 +1,28 @@
+import assert from "node:assert/strict";
+import {coachFlexibleSchedule,coachScheduleNotice} from "../server/coach-flexible-schedule.mjs";
+const d="2026-12-23",y="2026-12-22";
+const plan=Array.from({length:7},()=>({name:"Rust",type:"rest",exercises:[]}));
+const setPlan=(name,type="strength",exercises=[])=>{plan[2]={name,type,exercises};return plan};
+const w=(date,name,sets,pain=0,status="completed",source="cloud",ex=[])=>[date,name,"strength",status,null,sets,null,pain,null,source,ex,null];
+const t=(past=[],today=[],g=[])=>({today_workouts:today,recent_workouts:past,today_garmin:[],recent_garmin:g});
+const legs=setPlan("Legs & core");
+let a=coachFlexibleSchedule(t([w(y,"Legs & core",12,3)]),legs,d);
+assert.equal(a.action,"recover_today");assert.equal(a.sets,12);assert.equal(a.pain,3);assert.match(coachScheduleNotice(a,"day"),/22-12.*12 geregistreerde werksets.*3\/10/);assert.match(coachScheduleNotice(a,"day"),/Kies liever rust/);
+assert.equal(coachFlexibleSchedule(t([w(y,"Legs & core",12,0)]),legs,d).action,"recover_today");
+assert.equal(coachFlexibleSchedule(t([w(y,"Lower body",8,0)]),legs,d).action,"recover_today");
+assert.equal(coachFlexibleSchedule(t([w(y,"Upper",12,0)]),legs,d),null);
+assert.equal(coachFlexibleSchedule(t([w("2026-12-21","Legs & core",12,3)]),legs,d),null);
+assert.equal(coachFlexibleSchedule(t([w(y,"Legs & core",0,0,"skipped")]),legs,d),null);
+assert.equal(coachFlexibleSchedule(t([w(y,"Legs",2,0,"partial")]),legs,d).action,"consider_overlap");
+assert.equal(coachFlexibleSchedule(t([w(y,"Legs & core",12,3,"completed","cloud_device_conflict")]),legs,d).action,"verify_overlap");
+assert.equal(coachFlexibleSchedule(t([],[],[[y,"strength_training",60]]),legs,d).action,"unknown_strength_focus");
+assert.equal(coachFlexibleSchedule(t([], [w(d,"Legs & core",12)]),legs,d).action,"already_trained");
+assert.equal(coachFlexibleSchedule(t([], [w(d,"Legs & core",0,null,"skipped")]),legs,d).action,"respect_skip");
+assert.equal(coachFlexibleSchedule(t([w(y,"Push",9)]),setPlan("Upper"),d).action,"recover_today");
+assert.equal(coachFlexibleSchedule(t([w(y,"Push",9)]),setPlan("Pull"),d),null);
+assert.equal(coachFlexibleSchedule(t([w(y,"Custom",8,0,"completed","device",[["Hack squat",4,50,8,2],["Leg curl",4,30,10,2]])]),setPlan("Custom B","strength",[{name:"Leg press"}]),d).action,"recover_today");
+assert.equal(coachFlexibleSchedule(t([w(y,"Legs",8)]),setPlan("Rust","rest"),d).action,"respect_rest");
+assert.equal(coachScheduleNotice(a,"week"),"");
+console.log("PASS flexible schedule: actual prior load overrides calendar, pain, rest, skip, non-overlap, unknown/conflicting evidence, local exercise match");
+
+const multi=coachFlexibleSchedule(t([w(y,"Legs & core",12,0),w(y,"Lower",3,5)]),setPlan("Legs & core"),d);assert.equal(multi.action,"recover_today");assert.equal(multi.pain,0);assert.equal(multi.sets,12);console.log("PASS pain remains attributed to its own session");
