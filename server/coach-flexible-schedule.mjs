@@ -23,6 +23,7 @@ function focus(name,exercises){
  }
  return [...groups].sort();
 }
+export function coachTrainingFocus(name,exercises){return focus(name,exercises)}
 function overlap(a,b){
  const common=a.filter(x=>b.includes(x));
  return common.length>1?common.filter(x=>x!=="core"):common[0]==="core"&&(a.some(x=>x!=="core")||b.some(x=>x!=="core"))?[]:common;
