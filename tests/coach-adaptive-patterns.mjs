@@ -27,3 +27,5 @@ const lose=(x,ins)=>fake(x.adaptive_patterns?{...x,decision_timeline:{}}:x,ins);
 assert.equal(fitAdaptivePatterns(base,"base","day",t,lose).fit.data.adaptive_patterns,undefined);
 assert.throws(()=>adaptivePatterns([],{},"2026-02-31"));
 console.log("PASS adaptive personal references, coverage, conflicting/missing records, lagged comparison, illness exclusion, region status, budget fallback and safety guard");
+
+assert.equal(adaptiveContext(t).signals[0][0],"ref");assert.equal(adaptiveContext(t).signals[0][1],"hrv_ms");assert.equal(Object.keys(adaptiveContext(t).coverage).length,1);console.log("PASS compact pattern tuple and relevant coverage");

@@ -74,19 +74,22 @@ export function adaptivePatterns(records,timeline,asOf){
  return {version:1,as_of:asOf,window_days:[7,28,90],coverage,references,weight,response,region};
 }
 export function adaptiveContext(a,max=3){
- // Compact and ranked; retain dated evidence, not free-text causal hypotheses.
- const relevant=a.references.filter(r=>r.status!=="insufficient").sort((x,y)=>Number(y.status.includes("personal_range"))-Number(x.status.includes("personal_range"))||y.recent_n-x.recent_n);
- const signals=[...relevant,...(a.response.status==="exploratory"?[a.response]:[]),...(a.weight.status==="descriptive"?[a.weight]:[])];
- // Reserve a slot for a cross-day association when there is enough coverage.
- if(a.response.status==="exploratory"&&max>=3&&signals.indexOf(a.response)>=max){signals.splice(signals.indexOf(a.response),1);signals.splice(max-1,0,a.response)}
- return {as_of:a.as_of,windows:a.window_days,coverage:a.coverage,signals:signals.slice(0,max),region:a.region.slice(0,2),omitted:Math.max(0,signals.length-max)};
+ // Compact typed tuples; instructions specify their order. No free-text hypotheses.
+ const refs=a.references.filter(r=>r.status!=="insufficient").sort((x,y)=>Number(y.status.includes("personal_range"))-Number(x.status.includes("personal_range"))||y.recent_n-x.recent_n);
+ const signals=refs.map(r=>["ref",r.metric,r.latest,r.prior_n,r.recent_n,r.prior_median,r.prior_q1,r.prior_q3,r.recent_median,r.status]);
+ if(a.response.status==="exploratory")signals.splice(Math.min(2,signals.length),0,["load_hrv",a.response.from,a.response.to,a.response.n,a.response.low,a.response.high]);
+ if(a.weight.status==="descriptive")signals.push(["weight",a.weight.prior,a.weight.recent]);
+ // The complete coverage is available from the analytical module. Only send
+ // metric coverage associated with selected signals; the base context has source coverage.
+ const selected=signals.slice(0,max),keys=new Set(selected.flatMap(s=>s[0]==="ref"?[s[1]]:s[0]==="load_hrv"?["hrv_ms"]:["weight_kg"]));
+ return {as_of:a.as_of,coverage:Object.fromEntries([...keys].map(k=>[k,a.coverage[k]])),signals:selected,region:a.region.slice(0,max===1?1:2),omitted:Math.max(0,signals.length-max)};
 }
 export function fitAdaptivePatterns(data,instructions,kind,patterns,fitBase){
  const baseline=fitBase(data,instructions);
  if(!baseline.fit.ok)return baseline;
  const guard=x=>JSON.stringify([x.decision_timeline?.schedule_advice,x.decision_timeline?.today_workouts?.map(w=>w.slice(0,10)),x.decision_timeline?.today_garmin,x.decision_timeline?.illness_reports,x.decision_timeline?.recent_explicit_pain,x.decision_timeline?.latest_region_observations,x.garmin_freshness,x.current_goal,x.months]);
  const initial=guard(baseline.fit.data);
- const rule="\nAdaptive_patterns: 3 recente dagen vs 28 voorafgaande, persoonlijke kwartielen zijn heuristiek, geen norm/diagnose. Coverage=meetdagen 7/28/90. Weight=gelijke 14d vensters. Load high/low=[n,grens,mediane HRV-verandering volgende datum]; verkennend, geen oorzaak of bewezen trainingsrespons. Onbekend is geen nul. Koppel alleen relevante signalen aan concrete acties en subjectieve ervaring; geen schijnzekerheid.";
+ const rule="\nAdaptive_patterns: ref=[type,metric,datum,n28,n3,mediaan28,Q1,Q3,mediaan3,status]; 3d vs voorafgaande 28d. Load_hrv=[type,van,tot,n,laag,hoog], elk [n,grens,mediane HRV-delta volgende datum]. Weight: twee 14d [n,mediaan]. Coverage=7/28/90d. Verkennend, geen causaliteit of medische norm; verbind met ervaring en actie.";
  for(const max of [3,1]){
   const context=adaptiveContext(patterns,max);
   if(!context.signals.length&&!context.region.length)break;

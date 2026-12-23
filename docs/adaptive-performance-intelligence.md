@@ -9,3 +9,4 @@ Context selector tries 3 then 1 signal, falls back to original v35 context if bu
 Research rationale: individualized standardized HRV baseline (https://doi.org/10.1111/sms.13802), subjective and objective information complementary (https://pubmed.ncbi.nlm.nih.gov/26423706/). These do not validate the implementation thresholds or establish causal claims.
 
 Next increments: durable structured insight lifecycle and action-outcome evaluation; individual progression and concurrent training; source verification and outcome-level tests. No persistent inferred health facts in this increment. No paid generation without separate authorization. Exact reversible patch against v35.
+Compact context uses typed tuples and selected metric coverage rather than repeated named fields. The complete computed coverage remains available internally; only selected observations enter the model. Budget fallback remains mandatory.
