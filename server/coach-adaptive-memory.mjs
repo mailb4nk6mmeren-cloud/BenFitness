@@ -24,7 +24,7 @@ function cleanSnapshot(s,asOf){
  const regions=arr(s.regions).filter(r=>Array.isArray(r)&&r.length===4&&safeLabel(r[0],40)&&validDate(r[2])&&r[2]>=shift(a,-20)&&r[2]<=a&&regionStates.has(r[3])).slice(0,4).map(r=>[safeLabel(r[0],40),safeLabel(r[1],12),r[2],r[3]]);
  return {as_of:a,refs,regions};
 }
-export function adaptiveMemory(current,history,asOf){
+export function adaptiveMemory(current,history,asOf,currentTimeline){
  if(!validDate(asOf))return [];
  const now=cleanSnapshot(current,asOf);if(!now||now.as_of!==asOf)return [];
  // The latest completed report per prior date is used. Duplicated morning/day
@@ -37,6 +37,13 @@ export function adaptiveMemory(current,history,asOf){
  // missing observations never resolve old symptoms. No medical clearance.
  for(const r of now.regions){
   if(!["recent_zero_in_region","recent_symptoms"].includes(r[3]))continue;
+  // A merged cloud/device observation can supersede or conflict with cloud.
+  if(currentTimeline!==undefined){
+   const merged=arr(currentTimeline?.latest_region_observations).filter(x=>safeLabel(x.region,40)===r[0]&&safeLabel(x.side,12)===r[1]);
+   if(merged.length!==1||merged[0].conflict||merged[0].date!==r[2])continue;
+   const v=merged[0],state=v.rest===0&&v.movement===0?"recent_zero_in_region":(v.rest>0||v.movement>0)?"recent_symptoms":"unknown";
+   if(state!==r[3])continue;
+  }
   const earlier=old.flatMap(s=>s.regions).filter(x=>x[0]===r[0]&&x[1]===r[1]&&x[2]<r[2]&&["recent_zero_in_region","recent_symptoms"].includes(x[3])).sort((x,y)=>y[2].localeCompare(x[2]));
   if(!earlier.length)continue;
   const sameDate=earlier.filter(x=>x[2]===earlier[0][2]);if(new Set(sameDate.map(x=>x[3])).size!==1)continue;

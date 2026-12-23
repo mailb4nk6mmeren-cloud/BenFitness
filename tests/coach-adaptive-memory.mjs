@@ -20,3 +20,10 @@ assert.equal(fitAdaptiveMemory(baseline,"base",result,fit).fit.data.adaptive_mem
 assert.equal(fitAdaptiveMemory(baseline,"base",result,(x,i)=>({fit:{ok:!x.adaptive_memory,data:x},instructions:i,selected:[]})).fit.data.adaptive_memory,undefined);
 assert.equal(fitAdaptiveMemory(baseline,"base",result,(x,i)=>fit(x.adaptive_memory?{...x,adaptive_patterns:{signals:[]}}:x,i)).fit.data.adaptive_memory,undefined);
 console.log("PASS cloud-only dated snapshots, explicit same-region changes, missing/conflicting data, no overlap, duplicate reports and protected budget fallback");
+
+const merged={latest_region_observations:[{region:"Schouder",side:"rechts",date:d,rest:0,movement:0}]};
+assert.equal(adaptiveMemory(now,[old],d,merged).length,2);
+assert.equal(adaptiveMemory(now,[old],d,{latest_region_observations:[{...merged.latest_region_observations[0],movement:4}]}).some(x=>x[0]==="region_change"),false);
+assert.equal(adaptiveMemory(now,[old],d,{latest_region_observations:[{...merged.latest_region_observations[0],conflict:true}]}).some(x=>x[0]==="region_change"),false);
+assert.equal(adaptiveMemory(now,[old],d,{latest_region_observations:[]}).some(x=>x[0]==="region_change"),false);
+console.log("PASS merged current evidence overrides stored cloud observation");

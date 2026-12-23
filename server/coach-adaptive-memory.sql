@@ -7,6 +7,8 @@ alter table public.benfitness_coach_reports add constraint benfitness_coach_adap
  and jsonb_typeof(adaptive_snapshot)='object'
  and adaptive_snapshot->>'v'='1'
  and adaptive_snapshot->>'source'='cloud'
+ and jsonb_typeof(adaptive_snapshot->'refs')='array'
+ and jsonb_typeof(adaptive_snapshot->'regions')='array'
  and octet_length(adaptive_snapshot::text)<=8192
- )
+ ) is true
 );
