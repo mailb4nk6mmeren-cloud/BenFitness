@@ -35,3 +35,12 @@ const compact=(x,i)=>({ok:!x.unified_training.recent_sessions,data:x});
 const fitted=fitAdviceReview(oldDetail,"base",r,feedback,force,compact,"day");
 assert.equal(fitted.fit.data.advice_review.feedback.length,1);assert.deepEqual(fitted.fit.data.expert_context.recent_strength_sessions,oldDetail.expert_context.recent_strength_sessions);assert.deepEqual(fitted.fit.data.health_context,oldDetail.health_context);assert.equal(fitted.fit.data.training_accountability.days[0][1],null);
 console.log("PASS fallback trades historical excerpts for feedback without losing current evidence");
+
+assert.equal(fitted.fit.lossless,false);
+assert.equal(fitted.fit.steps.includes("advice_review_context"),true);
+const previousCompact={...base,context_compaction:{level:2,steps:["old1","old2"],note:"Long duplicate note"}};
+const baseWithSteps=(x,i)=>({fit:{ok:!x.advice_review,data:x,steps:["old1","old2"],before:25000},instructions:i,selected:[]});
+const compactOnly=(x,i)=>({ok:x.context_compaction.note==="Detail omitted; missing is unknown.",data:x,steps:[]});
+const f2=fitAdviceReview(previousCompact,"base",r,feedback,baseWithSteps,compactOnly,"day");
+assert.equal(f2.fit.data.advice_review.feedback.length,1);assert.deepEqual(f2.fit.steps,["old1","old2","advice_review_context"]);assert.equal(f2.fit.before,25000);
+console.log("PASS compaction diagnostics preserved without repeated metadata");
