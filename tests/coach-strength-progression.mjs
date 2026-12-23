@@ -33,3 +33,11 @@ console.log("PASS multi-set progression, matching identity and mode, pain, incom
 
 const mixed=run([w(y,[12,12,12],{rows:[{kg:45}]}),top[1]])[0];assert.equal(mixed.action,"hold_verify");assert.equal(JSON.stringify(mixed.latest[1]),"[45,50,50]");
 console.log("PASS mixed loads are represented per set rather than incorrectly attributed to the first set");
+
+const oldDetail={...base,context_compaction:{level:2,steps:["old1","old2"],note:"Long duplicate note"},expert_context:{recent_strength_sessions:[{date:y,exercises:[{sets:[[50,12,2]]}]}],recent_session_timeline:[1,2]},decision_timeline:{...base.decision_timeline,recent_workouts:[[y,"Push","strength","completed",null,3,null,0,null,"cloud",[["Bench press"]]]]},unified_training:{recent_sessions:[1,2]}};
+const force=(x,i)=>({fit:{ok:!x.strength_progression,data:x,steps:["old1","old2"],before:25000},instructions:i,selected:[]});
+const compact=(x,i)=>({ok:!x.unified_training.recent_sessions,data:x,steps:[]});
+const fallback=fitStrengthProgression(oldDetail,"base",run(top),force,compact,"day");
+assert.equal(fallback.fit.data.strength_progression.length,1);assert.equal(JSON.stringify(fallback.fit.data.expert_context.recent_strength_sessions),JSON.stringify(oldDetail.expert_context.recent_strength_sessions));assert.equal(JSON.stringify(fallback.fit.data.health_context),JSON.stringify(oldDetail.health_context));assert.equal(fallback.fit.lossless,false);assert.equal(fallback.fit.steps.includes("strength_progression_context"),true);
+assert.equal(fitStrengthProgression(oldDetail,"base",run(top),force,(x,i)=>({ok:true,data:{...x,health_context:{}}}),"day").fit.data.strength_progression,undefined);
+console.log("PASS context fallback preserves current evidence and original compaction diagnostics");

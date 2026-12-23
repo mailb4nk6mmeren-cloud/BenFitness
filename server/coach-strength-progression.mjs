@@ -88,7 +88,7 @@ export function coachStrengthProgression(workouts,plan,timeline,asOf,modeOf,rows
 }
 export function fitStrengthProgression(data,instructions,items,fitBase,fitCompact,kind){
  const base=fitBase(data,instructions);if(!base.fit.ok||!items.length||!["day","morning","week","chat"].includes(kind))return base;
- const guard=x=>JSON.stringify([x.decision_timeline?.schedule_advice,x.decision_timeline?.today_workouts?.map(w=>w.slice(0,10)),x.decision_timeline?.today_garmin,x.decision_timeline?.illness_reports,x.decision_timeline?.recent_explicit_pain,x.decision_timeline?.latest_region_observations,x.garmin_freshness,x.current_goal,x.health_context,x.expert_context?.recent_strength_sessions?.at(-1),x.adaptive_patterns?.signals,x.adaptive_memory,x.advice_review,x.knowledge_rules]);
+ const guard=x=>JSON.stringify([x.decision_timeline?.schedule_advice,x.decision_timeline?.today_workouts?.map(w=>w.slice(0,10)),x.decision_timeline?.today_garmin,x.decision_timeline?.illness_reports,x.decision_timeline?.recent_explicit_pain,x.decision_timeline?.latest_region_observations,x.garmin_freshness,x.current_goal,x.health_context,x.expert_context?.recent_strength_sessions?.at(-1),x.adaptive_patterns?.signals,x.adaptive_memory,x.advice_review,x.knowledge_rules,x.months]);
  const initial=guard(base.fit.data);
  const rule="\nStrength_progression: [oefening,laatste,vorige,doel,waarneming,actie]; sessie=[datum,kg of kg per set,reps[],RIR[],pijn,nextPain], doel=[sets,repMin,repMax,RIRmin,RIRmax]. Pijn sessieniveau; geen PR of bewezen vergelijkbaarheid. Acties voor volgende passende sessie, herstel gaat voor. consider_smallest_increase=kleinste beschikbare stap mits zelfde uitvoering en klachtvrij; geen kg gokken. consider_one_more_rep=zelfde kg, eventueel 1 rep meer. review_fatigue=oorzaak navragen, geen automatische deload. hold_verify=gegevens checken.";
  const tuple=s=>[s.name,s.latest,s.prior,s.target,s.observed,s.action];
@@ -97,6 +97,27 @@ export function fitStrengthProgression(data,instructions,items,fitBase,fitCompac
   const next=fitBase(context,instructions+rule);
   if(next.fit.ok&&next.fit.data.strength_progression?.length&&guard(next.fit.data)===initial&&next.selected.length>=base.selected.length)return next
  }
- // No reduction of current clinical/training evidence to make room.
+ // Reuse the already fitted context, rather than repeatedly fitting the full
+ // source. Exchange technical prose and older duplicate excerpts, never
+ // the protected current observations, for one dated recommendation.
+ if(fitCompact&&["day","morning","week"].includes(kind)){
+  const context=JSON.parse(JSON.stringify(base.fit.data));
+  const shortRule="\nStrength_progression: [naam,laatste,vorige,doel,waarneming,actie]; sessie=[datum,kg of kg per set,reps[],RIR[],pijn,nextPain]; doel=[sets,repMin,repMax,RIRmin,RIRmax]. Pijn sessieniveau; geen PR. Volgende passende sessie, herstel eerst. Kleinste beschikbare gewichtstap alleen bij gelijke uitvoering en klachtvrij; geen kg gokken.";
+  if(context.context_compaction)context.context_compaction={level:base.fit.steps?.length||context.context_compaction.level||1,note:"Detail omitted; missing is unknown."};
+  delete context.previous_reports;
+  if(context.expert_context){delete context.expert_context.recent_session_timeline;delete context.expert_context.rolling_7day_windows}
+  if(context.unified_training?.method)context.unified_training.method="Probable links, not confirmed; no double counting.";
+  if(context.weight_context?.note)context.weight_context.note="Scale composition varies with hydration/timing.";
+  if(context.body_journal?.source)context.body_journal.source="Synced; Garmin weight wins on same date. Complete nutrition days only.";
+  for(const w of context.decision_timeline?.recent_workouts||[])if(Array.isArray(w[10]))w[10]=[];
+  if(context.unified_training?.recent_sessions){delete context.unified_training.recent_sessions;context.unified_training.recent_excerpts_in_decision_timeline=true}
+  const a=context.training_accountability,i=a?.day_columns?.indexOf("upcoming_exercises");if(i>=0){for(const row of a.days||[])row[i]=null;a.upcoming_exercise_excerpts_omitted=true}
+  context.strength_progression_context_tradeoff="Older excerpts omitted; totals retained.";
+  const fit=fitCompact({...context,strength_progression:items.slice(0,1).map(tuple)},base.instructions+shortRule,kind);
+  if(fit.ok&&fit.data.strength_progression?.length&&guard(fit.data)===initial){
+   const steps=[...new Set([...(base.fit.steps||[]),"strength_progression_context",...(fit.steps||[])])];
+   return {fit:{...fit,steps,lossless:false,before:base.fit.before??fit.before},instructions:base.instructions+shortRule,selected:base.selected};
+  }
+ }
  return base
 }
