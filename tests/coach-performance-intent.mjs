@@ -1,0 +1,23 @@
+import assert from "node:assert/strict";
+import {performanceIntent,performanceIntentInstruction} from "../server/coach-performance-intent.mjs";
+import {performanceDaily,performanceLonger} from "../server/performance-coach-policy.mjs";
+const d="2026-12-23",plan=Array.from({length:7},()=>({type:"strength"}));
+const run=(t={},p=plan,k="day")=>performanceIntent(t,p,d,k);
+assert.equal(run(),"evaluate_planned");
+assert.equal(run({latest_nights:[[d,30,8,90]]}),"evaluate_planned");
+assert.equal(run({schedule_advice:{action:"recover_today"}}),"recover_overlap");
+assert.equal(run({schedule_advice:{action:"respect_skip"}}),"respect_skip");
+assert.equal(run({schedule_advice:{action:"already_trained"}}),"review_completed");
+assert.equal(run({schedule_advice:{action:"respect_rest"}}),"planned_rest");
+assert.equal(run({schedule_advice:{action:"respect_rest"},today_garmin:[[d,"strength_training"]]}),"review_observed");
+assert.equal(run({hybrid_advice:{action:"consider_separation"}}),"adapt_overlap");
+assert.equal(run({schedule_advice:{action:"verify_overlap"}}),"verify_load");
+assert.equal(run({today_workouts:[[d,"Push","strength","completed",null,12,null,0,null,"cloud_device_conflict"]]}),"verify_load");
+assert.equal(run({today_workouts:[[d,"Push","strength","completed",null,12,null,0,null,"cloud"]]}),"review_observed");
+assert.equal(run({},null),"goal_based");
+assert.equal(run({},plan,"week"),"period_review");
+assert.equal(run({},plan,"chat"),"answer_question");
+assert.match(performanceIntentInstruction({},plan,d,"day"),/normale geplande training/);
+assert.match(performanceIntentInstruction({},plan,d,"day"),/veiligheidsgrenzen/);
+for(const p of [performanceDaily,performanceLonger]){assert.match(p,/## Jouw coachadvies/);assert.match(p,/## Jouw acties/);assert.match(p,/geen standaard|geen automatisch/i)}
+console.log("PASS performance-first routing, normal training, completed session, recovery precedence, uncertainty, report compatibility");
