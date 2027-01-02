@@ -2,10 +2,12 @@ name: BenFitness browser smoke tests
 on:
   push:
     branches:
-      - develop/8.0-performance
+      - 'develop/**'
   pull_request:
     branches:
       - main
+      - 'develop/**'
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -14,11 +16,31 @@ jobs:
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-      - name: Deterministic performance evidence tests
-        run: node tests/performance-evidence.mjs && node tests/performance-comparisons.mjs && node tests/coach-cardio-evidence.mjs && node tests/evidence-retrieval.mjs && node tests/garmin-token-renewal.mjs && node tests/garmin-recovery-plan.mjs && node tests/garmin-auth-diagnostics.mjs && node tests/coach-accountability.mjs && node tests/workout-art.mjs && node tests/coach-garmin-freshness.mjs && node tests/coach-context-overflow.mjs && node tests/coach-outcome-context.mjs && node tests/coach-decision-timeline.mjs && node tests/central-sync.mjs && node tests/coach-flexible-schedule.mjs && node tests/coach-adaptive-patterns.mjs && node tests/coach-adaptive-memory.mjs
+        with:
+          persist-credentials: false
+      - name: Deterministic regression suite
+        shell: bash
+        run: |
+          set -euo pipefail
+          count=0
+          for test in tests/*.mjs; do
+            if [[ "$test" == "tests/browser-smoke.mjs" ]]; then continue; fi
+            node "$test"
+            count=$((count + 1))
+          done
+          test "$count" -ge 17
+          printf 'Deterministic suites passed: %s\n' "$count" >> "$GITHUB_STEP_SUMMARY"
       - name: Install pinned browser test runner
         run: npm install --no-save --ignore-scripts playwright@1.52.0
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
       - name: Test mobile desktop and offline
         run: node tests/browser-smoke.cjs && node tests/browser-smoke.mjs
+      - name: Release validation record
+        if: always()
+        shell: bash
+        run: |
+          printf '\n### Release validation\n' >> "$GITHUB_STEP_SUMMARY"
+          printf 'Tested revision: %s\n\n' "$(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+          printf 'Job status: %s\n\n' '${{ job.status }}' >> "$GITHUB_STEP_SUMMARY"
+          printf 'Validation only. No deployment approval or production changes.\n' >> "$GITHUB_STEP_SUMMARY"
