@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 const html=fs.readFileSync(new URL("./index.html",import.meta.url),"utf8");
 const core=html.split("/* CORE START */")[1].split("/* CORE END */")[0];
-const {parseBackup,overview,sample}=new Function(core+"\nreturn {parseBackup,overview,sample}")();
+const {parseBackup,overview,sample,appendWorkout}=new Function(core+"\nreturn {parseBackup,overview,sample,appendWorkout}")();
 const raw=JSON.stringify(sample(),null,2),m=parseBackup(raw);
 assert.equal(m.raw,raw);
 assert.equal(overview(m).records,2);
@@ -17,3 +17,11 @@ assert.throws(()=>parseBackup(JSON.stringify({...sample(),logs:{a:{date:"2026-02
 assert.throws(()=>parseBackup(JSON.stringify({...sample(),logs:{a:{date:"2026-01-01",day:0,ex:[{rows:[null]}]}}})));
 assert.ok(html.includes("connect-src 'none'"));assert.ok(!html.includes("fetch("));assert.ok(!html.includes("localStorage"));
 console.log("PASS backup preview, original round-trip, zeros, unknown fields, invalid records, network isolation");
+
+const input={date:"2026-01-08",name:"Push",sets:[{name:"Bench press",kg:"52.5",reps:"8",rir:"2"},{name:"Bench press",kg:"52.5",reps:"7",rir:""}],pain:"0"};
+const next=appendWorkout(m,input);assert.equal(overview(next).records,3);assert.equal(overview(next).sets,4);assert.equal(m.raw,raw);assert.equal(overview(m).records,2);
+assert.equal(next.data.logs["2026-01-08|3"].ex[0].id,"sample-bench");assert.equal(next.data.logs["2026-01-08|3"].pain,0);assert.equal(next.data.logs["2026-01-08|3"].ex[0].rows[1].rir,"");
+assert.throws(()=>appendWorkout(next,input));assert.throws(()=>appendWorkout(m,{...input,sets:[{name:"Bench press",kg:"",reps:8}]}));
+assert.throws(()=>appendWorkout(m,{...input,sets:[{name:"Bench press",kg:50,reps:0}]}));
+assert.equal(appendWorkout(parseBackup(u),input).data.extra.futureField,true);
+console.log("PASS append-only training, original backup preserved, ID reuse, zero and missing values, collision and invalid input rejection");
