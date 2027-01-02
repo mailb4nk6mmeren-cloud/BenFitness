@@ -1,0 +1,8 @@
+# BenGym — isolated development prototype
+This directory is a local, read-only data portability experiment, not a release of BenFitness or a workaround for the unresolved production restriction. It contains no production backend, AI integration, secrets, cloud login, or deployment workflow. The parent revision is the current approved BenFitness main; no pending coach branches are included.
+
+Open index.html locally using a browser. The demo uses fictitious data. To verify a personal backup, export a full BenFitness JSON backup in the existing app and open it via the file picker. Nothing is transmitted or stored persistently. The input is preserved byte-for-byte as decoded UTF-8 text (a BOM may be removed by the browser's File.text decoder); unknown fields stay in the original text. The export returns that text, not a reconstructed migration. Do not treat this as a complete account export. Cloud records, authentication, separate local journals and Garmin data may not be contained in the backup.
+
+Run node bengym-preview/backup.test.mjs for synthetic tests. No data migration has occurred.
+
+Next independent stages: review backup schemas, separate staging with synthetic data, authentication and owner-scoped access design, explicit inventory of all cloud and local records, reconcile duplicates and export completeness, validate read-only access and migration in staging. Production connection/publication remains subject to authorized independent review; no changes to the earlier blocked release, credentials, permissions or production.

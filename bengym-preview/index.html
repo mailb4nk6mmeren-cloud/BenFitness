@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; img-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"><title>BenGym — lokale proefversie</title>
+<style>
+:root{color-scheme:dark;--bg:#141716;--panel:#202523;--line:#343c37;--accent:#c6f76d;--muted:#a9b5ad}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f5f7f4;font:15px/1.55 system-ui,sans-serif}main{max-width:880px;margin:auto;padding:24px 18px 48px}header{display:flex;align-items:center;justify-content:space-between;gap:12px}h1{font-size:35px;letter-spacing:-2px;margin:0}h1 span{color:var(--accent)}h2{font-size:20px;margin-top:28px}h3{font-size:15px}p{color:var(--muted)}small{color:var(--muted)}.tag{font-size:11px;border:1px solid var(--line);border-radius:8px;padding:5px 9px}.panel,.metric,details{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}.actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}button,.file{border:0;border-radius:8px;font:inherit;font-weight:650;padding:11px 15px;background:#303933;color:white;cursor:pointer}.file{color:#141716;background:var(--accent)}button:disabled{opacity:.45;cursor:default}input[type=file]{position:absolute;width:1px;height:1px;opacity:0}.file:focus-within{outline:2px solid white}.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.metric strong{display:block;font-size:23px;margin-top:4px;overflow-wrap:anywhere}.planrow{display:grid;grid-template-columns:42px 1fr auto;gap:8px;border-bottom:1px solid var(--line);padding:10px 0}.planrow:last-child{border:0}.workout{cursor:pointer;display:flex;flex-direction:column;gap:4px}details{margin:8px 0}.inside{margin-top:12px;overflow:auto}table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:7px;border-bottom:1px solid var(--line)}input[type=search]{width:100%;background:#151916;color:white;border:1px solid var(--line);border-radius:8px;padding:12px;font:inherit}#error{min-height:1.5em;color:var(--accent)}@media(max-width:600px){.grid{grid-template-columns:repeat(2,1fr)}.metric strong{font-size:20px}main{padding-top:16px}}
+</style></head><body><main><header><h1>Ben<span>Gym</span></h1><span class="tag">LOKALE PROEFVERSIE</span></header><p>Trainingshistorie en schema controleren vóór een eventuele overstap.</p><section class="panel"><strong id="source"></strong><p>Deze proefversie verstuurt niets. Open een volledige BenFitness JSON-back-up om het schema en de trainingen te bekijken. Geen login, cloudsync, coach of Garmin-verbinding.</p><div class="actions"><label class="file">Back-up openen<input id="file" type="file" accept=".json,application/json"></label><button id="demo">Voorbeeld</button><button id="export" disabled>Origineel opnieuw exporteren</button></div><p id="error" role="status"></p></section><h2>Overzicht</h2><section class="grid" id="stats"></section><h2>Weekplanning</h2><section class="panel" id="plan"></section><h2>Trainingshistorie</h2><input id="filter" type="search" placeholder="Zoek op training of datum" aria-label="Zoek trainingen"><p id="count"></p><section id="history"></section><p>Alleen een tijdelijke weergave. Bij herladen verdwijnt de geïmporteerde kopie. Bewaar je oorspronkelijke bestand.</p></main><script>
+/* CORE START */
+/* BenGym isolated backup preview. No network, writes to source, or cloud credentials. */
+const isObject=v=>v!==null&&typeof v==="object"&&!Array.isArray(v);
+const validDate=d=>typeof d==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(Date.parse(d)).toISOString().slice(0,10)===d;
+function parseBackup(raw){
+ if(typeof raw!=="string"||raw.length>20000000)throw Error("Bestand ontbreekt of is groter dan de proeflimiet.");
+ const x=JSON.parse(raw);
+ if(!isObject(x)||!Array.isArray(x.plan)||x.plan.length!==7||!isObject(x.logs))throw Error("Geen ondersteunde volledige BenFitness-back-up (plan + logs).");
+ if(x.plan.some(d=>!isObject(d)))throw Error("Onbekend schemaformaat.");
+ const logs=Object.values(x.logs);
+ if(logs.length>20000||logs.some(w=>!isObject(w)||!validDate(w.date)||!Number.isInteger(w.day)||w.day<0||w.day>6))throw Error("Onbekend of ongeldig logboekformaat.");
+ for(const w of logs){if(w.ex!==undefined&&(!Array.isArray(w.ex)||w.ex.some(e=>!isObject(e)||e.rows!==undefined&&(!Array.isArray(e.rows)||e.rows.some(r=>!isObject(r))))))throw Error("Onbekend oefeningenformaat. Origineel is niet gewijzigd.");}
+ return {raw,data:x,logs:logs.slice().sort((a,b)=>b.date.localeCompare(a.date)||b.day-a.day)};
+}
+function overview(model){
+ const logs=model.logs;
+ return {records:logs.length,completed:logs.filter(w=>w.finished===true&&w.completion?.status!=="skipped").length,skipped:logs.filter(w=>w.completion?.status==="skipped").length,sets:logs.reduce((n,w)=>n+(w.ex||[]).reduce((a,e)=>a+(e.rows||[]).filter(r=>r.done===true).length,0),0),latest:logs[0]?.date??null};
+}
+function sample(){
+ return {plan:["Push","Pull","Rust","Legs & core","Rust","Upper","Rust"].map(name=>({name,type:name==="Rust"?"rest":"strength",exercises:[]})),logs:{"2026-01-05|0":{date:"2026-01-05",day:0,name:"Push",type:"strength",finished:true,pain:0,ex:[{id:"sample-bench",name:"Bench press",rows:[{kg:50,reps:10,rir:2,done:true},{kg:50,reps:9,rir:2,done:true}]}]},"2026-01-07|2":{date:"2026-01-07",day:2,name:"Rust",type:"rest",finished:true,ex:[]}}};
+}
+
+/* CORE END */
+
+let model=null,mode="demo";
+const $=id=>document.getElementById(id);
+function el(tag,txt,cls){const node=document.createElement(tag);if(txt!==undefined)node.textContent=String(txt);if(cls)node.className=cls;return node}
+function card(parent,title,value){const n=el("section",undefined,"metric");n.append(el("small",title),el("strong",value));parent.append(n)}
+function render(){
+ const s=overview(model);$("source").textContent=mode==="demo"?"Fictieve voorbeeldgegevens":"Lokale back-up · alleen lezen";
+ $("stats").replaceChildren();card($("stats"),"Logboekregels",s.records);card($("stats"),"Afgerond (expliciet)",s.completed);card($("stats"),"Werksets (afgevinkt)",s.sets);card($("stats"),"Laatste datum",s.latest||"—");
+ const days=["Ma","Di","Wo","Do","Vr","Za","Zo"];$("plan").replaceChildren();model.data.plan.forEach((p,i)=>{const a=el("div",undefined,"planrow");a.append(el("small",days[i]),el("strong",p.name||"Onbenoemd"),el("small",p.type||"Onbekend"));$("plan").append(a)});
+ $("history").replaceChildren();const query=$("filter").value.trim().toLowerCase();
+ const found=model.logs.filter(w=>String(w.name||"").toLowerCase().includes(query)||w.date.includes(query));$("count").textContent=found.length+" resultaten";
+ for(const w of found.slice(0,100)){const details=el("details"),sum=el("summary",undefined,"workout");sum.append(el("strong",w.name||w.type||"Training"),el("small",w.date+" · "+(w.completion?.status==="skipped"?"Overgeslagen":w.finished===true?"Afgerond":"Status onbekend")));details.append(sum);
+ const inner=el("div",undefined,"inside");if(w.pain!==undefined&&w.pain!==null&&w.pain!=="")inner.append(el("p","Pijnscore: "+w.pain));if(w.note)inner.append(el("p",w.note));
+ for(const e of w.ex||[]){inner.append(el("h3",e.name||"Oefening"));const table=el("table"),head=el("tr");["Set","kg","Reps","RIR","Status"].forEach(t=>head.append(el("th",t)));table.append(head);(e.rows||[]).forEach((r,i)=>{const tr=el("tr");[i+1,r.kg??"—",r.reps??"—",r.rir??"—",r.done===true?"Klaar":"Niet bevestigd"].forEach(t=>tr.append(el("td",t)));table.append(tr)});inner.append(table)}
+ details.append(inner);$("history").append(details)}
+ if(found.length>100)$("history").append(el("p","Toont maximaal 100 regels. Gebruik het zoekveld voor oudere trainingen."));
+ $("export").disabled=mode!=="import";
+}
+function demo(){model=parseBackup(JSON.stringify(sample()));mode="demo";$("error").textContent="";render()}
+$("file").addEventListener("change",async e=>{const f=e.target.files?.[0];if(!f)return;try{if(f.size>20000000)throw Error("Bestand te groot voor deze proefversie.");const next=parseBackup(await f.text());model=next;mode="import";$("error").textContent="Back-up ingelezen. Origineel blijft ongewijzigd.";render()}catch(err){$("error").textContent=err.message+" De vorige weergave is behouden."}finally{e.target.value=""}});
+$("demo").addEventListener("click",demo);$("filter").addEventListener("input",render);
+$("export").addEventListener("click",()=>{if(mode!=="import")return;const u=URL.createObjectURL(new Blob([model.raw],{type:"application/json"})),a=el("a");a.href=u;a.download="bengym-originele-backup.json";a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)});
+demo();
+
+</script></body></html>
